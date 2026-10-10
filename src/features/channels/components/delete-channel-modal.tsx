@@ -54,23 +54,21 @@ export const DeleteChannelModal = ({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="glass-surface border-white/20">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="text-foreground">Delete Channel</DialogTitle>
-          <DialogDescription className="text-muted-foreground">
-            Are you sure you want to delete the channel "{channel.name}"? This
-            action cannot be undone and will permanently delete all messages in
-            this channel.
+          <DialogTitle>Delete channel</DialogTitle>
+          <DialogDescription>
+            Delete “{channel.name}”? Every message in it goes too. This cannot
+            be undone.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex justify-end space-x-3">
+        <div className="flex justify-end gap-2">
           <Button
             type="button"
             variant="outline"
             onClick={handleClose}
             disabled={isPending}
-            className="glass-button"
           >
             Cancel
           </Button>
@@ -79,9 +77,8 @@ export const DeleteChannelModal = ({
             variant="destructive"
             onClick={handleDelete}
             disabled={isPending}
-            className="bg-red-600 hover:bg-red-700 text-white"
           >
-            {isPending ? "Deleting..." : "Delete Channel"}
+            {isPending ? "Deleting" : "Delete channel"}
           </Button>
         </div>
       </DialogContent>

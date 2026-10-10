@@ -334,7 +334,7 @@ export function MessageBubble({
     }
     if (attrs.code) {
       element = (
-        <code className="bg-neomorphic-surface/60 dark:bg-[#21262d] px-1.5 py-0.5 rounded text-sm font-mono text-electric-blue">
+        <code className="rounded bg-wash px-1.5 py-0.5 font-mono text-[13px] text-ink">
           {element}
         </code>
       );
@@ -355,7 +355,7 @@ export function MessageBubble({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-electric-blue hover:underline"
+          className="text-pine underline decoration-pine/30 underline-offset-2 hover:decoration-pine"
         >
           {element}
         </a>
@@ -485,7 +485,7 @@ export function MessageBubble({
                         preload="metadata"
                       />
                     ) : attachment.type.startsWith("audio/") ? (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-purple-500/10 to-pink-500/10">
+                      <div className="flex h-full w-full items-center justify-center bg-wash">
                         <Music className="h-8 w-8 text-purple-500 opacity-80" />
                         <audio
                           src={attachment.url}
@@ -495,7 +495,7 @@ export function MessageBubble({
                       </div>
                     ) : attachment.type === "application/pdf" ||
                       attachment.name.toLowerCase().endsWith(".pdf") ? (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-red-500/10 to-orange-500/10">
+                      <div className="flex h-full w-full items-center justify-center bg-wash">
                         <FileText className="h-8 w-8 text-red-500 opacity-80" />
                       </div>
                     ) : attachment.type === "text/plain" ||
@@ -522,7 +522,7 @@ export function MessageBubble({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-500/10 to-cyan-500/10">
+                      <div className="flex h-full w-full items-center justify-center bg-wash">
                         <File className="h-8 w-8 text-blue-500 opacity-80" />
                       </div>
                     )}
@@ -635,17 +635,15 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "group flex items-start px-4 hover:bg-neomorphic-surface/20 rounded-lg transition-colors message-bubble relative",
-        isGrouped
-          ? "-mt-0.5"
-          : "pt-2 mt-1.5 animate-in fade-in slide-in-from-bottom-1 duration-200"
+        "group relative flex items-start rounded-lg px-4 transition-colors hover:bg-wash/70",
+        isGrouped ? "-mt-0.5" : "mt-1.5 pt-2"
       )}
     >
       {/* Avatar - Hidden for grouped messages, but space preserved */}
-      <div className="flex-shrink-0 w-8 mr-3">
+      <div className="mr-3 w-8 flex-shrink-0">
         {!isGrouped && (
           <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-semibold text-xs"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white"
             style={{ backgroundColor: getUserColor(message.userName) }}
           >
             {getUserInitials(message.userName)}
@@ -672,7 +670,7 @@ export function MessageBubble({
                 <button
                   onClick={handleDelete}
                   disabled={isDeletePending}
-                  className="px-3 py-1.5 text-xs rounded-lg bg-coral-red hover:bg-coral-red/90 transition-colors text-white disabled:opacity-50"
+                  className="px-3 py-1.5 text-xs rounded-lg bg-destructive hover:bg-destructive/90 transition-colors text-destructive-foreground disabled:opacity-50"
                 >
                   {isDeletePending ? "Deleting..." : "Delete"}
                 </button>
@@ -683,8 +681,8 @@ export function MessageBubble({
 
         {/* Message Actions - Positioned as overlay */}
         {!isEditing && (
-          <div className="absolute -top-2 right-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10">
-            <div className="flex items-center gap-0.5 bg-neomorphic-surface/95 rounded-lg shadow-md border border-neomorphic-border/40 p-0.5">
+          <div className="absolute -top-2 right-0 z-10 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+            <div className="flex items-center gap-0.5 rounded-lg border border-line bg-paper p-0.5 shadow-card">
               <button
                 onClick={handleReply}
                 className="p-1.5 hover:bg-electric-blue/10 rounded-md transition-colors text-neomorphic-text-secondary hover:text-electric-blue"

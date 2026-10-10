@@ -33,7 +33,6 @@ export function MediaGallery({ className }: MediaGalleryProps) {
 
   const workspaceId = useConvexWorkspaceId();
 
-  // Fetch media data
   const mediaFiles =
     useGetWorkspaceMedia({
       workspaceId: workspaceId || null,
@@ -47,10 +46,8 @@ export function MediaGallery({ className }: MediaGalleryProps) {
 
   const isLoadingMedia = !mediaFiles;
 
-  // Filter media files based on search query
   const filteredMedia = useMemo(() => {
     if (!searchQuery.trim()) return mediaFiles;
-
     return mediaFiles.filter(
       (item: any) =>
         item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -68,33 +65,27 @@ export function MediaGallery({ className }: MediaGalleryProps) {
     if (diffInHours < 1) {
       return "Just now";
     } else if (diffInHours < 24) {
-      return `${Math.floor(diffInHours)} hours ago`;
+      return `${Math.floor(diffInHours)}h ago`;
     } else if (diffInDays < 7) {
-      return `${Math.floor(diffInDays)} days ago`;
+      return `${Math.floor(diffInDays)}d ago`;
     } else {
       return date.toLocaleDateString();
     }
   };
 
   const getFileIcon = (type: string, category: string) => {
+    const cls = "h-4 w-4 text-fog";
     switch (category) {
       case "images":
-        return <Image className="h-4 w-4 text-blue-500 dark:text-[#58a6ff]" />;
+        return <Image className={cls} />;
       case "videos":
-        return <Video className="h-4 w-4 text-green-500 dark:text-[#3fb950]" />;
+        return <Video className={cls} />;
       case "audio":
-        return (
-          <Music className="h-4 w-4 text-purple-500 dark:text-[#a371f7]" />
-        );
+        return <Music className={cls} />;
       case "documents":
-        if (type === "application/pdf") {
-          return (
-            <FileText className="h-4 w-4 text-red-500 dark:text-[#f85149]" />
-          );
-        }
-        return <File className="h-4 w-4 text-slate-500 dark:text-[#8d96a0]" />;
+        return <FileText className={cls} />;
       default:
-        return <File className="h-4 w-4 text-slate-500 dark:text-[#8d96a0]" />;
+        return <File className={cls} />;
     }
   };
 
@@ -104,18 +95,10 @@ export function MediaGallery({ className }: MediaGalleryProps) {
 
   if (isLoadingMedia) {
     return (
-      <div
-        className={cn(
-          "flex flex-col h-full bg-neomorphic-bg text-neomorphic-text p-6",
-          className
-        )}
-      >
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
+      <div className={cn("flex h-full flex-col bg-paper p-6 text-ink", className)}>
+        <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[...Array(6)].map((_, i) => (
-            <div
-              key={i}
-              className="rounded-2xl bg-neomorphic-surface/50 h-48"
-            />
+            <div key={i} className="h-48 animate-pulse rounded-[12px] bg-wash" />
           ))}
         </div>
       </div>
@@ -123,65 +106,63 @@ export function MediaGallery({ className }: MediaGalleryProps) {
   }
 
   return (
-    <div
-      className={cn(
-        "flex flex-col h-full bg-neomorphic-bg text-neomorphic-text p-6",
-        className
-      )}
-    >
-      {/* Header */}
-      <div className="flex-shrink-0 mb-6 space-y-6">
-        <div className="flex items-center justify-between">
+    <div className={cn("flex h-full flex-col bg-paper p-6 text-ink", className)}>
+      <div className="mb-5 flex-shrink-0 space-y-4">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="heading-md text-2xl">Media Gallery</h2>
+            <h2 className="text-xl font-semibold tracking-tight">
+              Media gallery
+            </h2>
             {mediaStats && (
-              <p className="text-sm text-neomorphic-text-secondary mt-1 font-medium">
-                {mediaStats.total} files •{" "}
-                {formatFileSize(mediaStats.totalSize)}
+              <p className="mt-0.5 text-sm text-fog">
+                {mediaStats.total} files, {formatFileSize(mediaStats.totalSize)}
               </p>
             )}
           </div>
-          <div className="flex items-center space-x-2 bg-neomorphic-surface/50 p-1 rounded-xl border border-neomorphic-border/50">
+          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-wash p-1">
             <button
               onClick={() => setViewMode("grid")}
               className={cn(
-                "p-2 rounded-lg transition-all duration-200",
+                "rounded-lg p-2",
                 viewMode === "grid"
-                  ? "bg-neomorphic-bg shadow-sm text-electric-blue"
-                  : "text-neomorphic-text-secondary hover:text-neomorphic-text"
+                  ? "bg-paper text-ink shadow-card"
+                  : "text-fog hover:text-ink"
               )}
-              title="Grid View"
+              title="Grid view"
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
             >
               <Grid3x3 className="h-4 w-4" />
             </button>
             <button
               onClick={() => setViewMode("list")}
               className={cn(
-                "p-2 rounded-lg transition-all duration-200",
+                "rounded-lg p-2",
                 viewMode === "list"
-                  ? "bg-neomorphic-bg shadow-sm text-electric-blue"
-                  : "text-neomorphic-text-secondary hover:text-neomorphic-text"
+                  ? "bg-paper text-ink shadow-card"
+                  : "text-fog hover:text-ink"
               )}
-              title="List View"
+              title="List view"
+              aria-label="List view"
+              aria-pressed={viewMode === "list"}
             >
               <List className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-500 dark:text-[#8d96a0] stroke-current" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
             <input
-              placeholder="Search media files..."
+              placeholder="Search by file or person"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-neomorphic-surface/50 border border-neomorphic-border/50 rounded-xl text-neomorphic-text placeholder:text-neomorphic-text-secondary focus:border-electric-blue/50 focus:ring-2 focus:ring-electric-blue/10 transition-all duration-200 outline-none"
+              className="w-full rounded-[10px] border border-line bg-paper py-2.5 pl-10 pr-4 text-sm text-ink outline-none placeholder:text-fog focus:border-pine"
             />
           </div>
 
-          {/* Filter Tabs */}
-          <div className="flex space-x-1 p-1 bg-neomorphic-surface/50 rounded-xl border border-neomorphic-border/50 overflow-x-auto custom-scrollbar">
+          <div className="flex gap-1 overflow-x-auto rounded-[10px] border border-line bg-wash p-1 custom-scrollbar">
             {[
               { id: "all", label: "All", count: mediaStats?.total },
               { id: "images", label: "Images", count: mediaStats?.images },
@@ -193,50 +174,49 @@ export function MediaGallery({ className }: MediaGalleryProps) {
                 key={tab.id}
                 onClick={() => setFilter(tab.id as any)}
                 className={cn(
-                  "px-3 py-1.5 text-sm font-medium rounded-lg transition-all whitespace-nowrap",
+                  "whitespace-nowrap rounded-lg px-3 py-1.5 text-sm",
                   filter === tab.id
-                    ? "bg-neomorphic-bg shadow-sm text-electric-blue"
-                    : "text-neomorphic-text-secondary hover:text-neomorphic-text hover:bg-neomorphic-surface/50"
+                    ? "bg-paper font-medium text-ink shadow-card"
+                    : "text-fog hover:text-ink"
                 )}
+                aria-pressed={filter === tab.id}
               >
                 {tab.label}{" "}
-                <span className="opacity-70 text-xs ml-1">
-                  {tab.count || 0}
-                </span>
+                <span className="ml-1 text-xs text-fog">{tab.count || 0}</span>
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
+      <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar">
         {filteredMedia.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center p-8">
-            <div className="neomorphic-raised w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-6 animate-float">
-              <File className="h-10 w-10 text-neomorphic-text-secondary" />
+          <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-wash">
+              <File className="h-6 w-6 text-fog" />
             </div>
-            <h3 className="heading-md mb-2">No media files found</h3>
-            <p className="subtitle-md max-w-md mx-auto">
+            <h3 className="mt-4 font-semibold">No files found</h3>
+            <p className="mt-1 max-w-sm text-sm leading-relaxed text-fog">
               {searchQuery
-                ? "No files match your search criteria."
-                : "Start uploading images, videos, audio, or documents in your channels to see them here."}
+                ? "Nothing matches that search. Try a different name."
+                : "Files shared in channels will show up here."}
             </p>
           </div>
         ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-4">
+          <div className="grid grid-cols-1 gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredMedia.map((item: any) => (
-              <div
+              <button
                 key={item.id}
-                className="group bg-neomorphic-surface/30 border border-neomorphic-border/50 rounded-2xl p-3 hover:bg-neomorphic-surface/60 hover:shadow-lg hover:border-electric-blue/30 transition-all duration-300 cursor-pointer"
+                className="group overflow-hidden rounded-[12px] border border-line bg-paper text-left hover:border-pine/40"
                 onClick={() => openFile(item.url)}
               >
-                <div className="aspect-video bg-black/5 dark:bg-white/5 rounded-xl mb-3 flex items-center justify-center relative overflow-hidden">
+                <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-wash">
                   {item.category === "images" ? (
                     <img
                       src={item.url}
                       alt={item.name}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      className="h-full w-full object-cover"
+                      loading="lazy"
                       onError={(e) => {
                         const target = e.target as HTMLImageElement;
                         target.style.display = "none";
@@ -244,83 +224,72 @@ export function MediaGallery({ className }: MediaGalleryProps) {
                       }}
                     />
                   ) : (
-                    <div className="flex flex-col items-center space-y-2 transform transition-transform duration-300 group-hover:scale-110">
+                    <div className="flex flex-col items-center gap-1.5">
                       {getFileIcon(item.type, item.category)}
-                      <span className="text-neomorphic-text-secondary text-xs font-bold tracking-wider">
-                        {item.category.toUpperCase()}
-                      </span>
+                      <span className="text-xs text-fog">{item.category}</span>
                     </div>
                   )}
-                  {/* Fallback icon if image fails */}
-                  <div className="hidden flex-col items-center space-y-2">
+                  <div className="hidden flex-col items-center gap-1.5">
                     {getFileIcon(item.type, item.category)}
                   </div>
-
-                  {/* Overlay */}
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center backdrop-blur-[2px]">
-                    <ExternalLink className="h-6 w-6 text-white" />
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 group-hover:opacity-100">
+                    <ExternalLink className="h-5 w-5 text-white" />
                   </div>
                 </div>
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-neomorphic-text truncate text-sm group-hover:text-electric-blue transition-colors">
+                <div className="space-y-0.5 p-3">
+                  <span className="block truncate text-sm font-medium">
                     {item.name}
-                  </h3>
-                  <div className="flex items-center justify-between text-xs text-neomorphic-text-secondary">
-                    <span>{formatFileSize(item.size || 0)}</span>
-                    <span>{formatDate(item.uploadedAt)}</span>
-                  </div>
-                  <p className="text-xs text-neomorphic-text-secondary opacity-70 truncate">
-                    by {item.uploadedBy}
-                  </p>
+                  </span>
+                  <span className="block text-[13px] text-fog">
+                    {formatFileSize(item.size || 0)} · {item.uploadedBy} ·{" "}
+                    {formatDate(item.uploadedAt)}
+                  </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         ) : (
-          <div className="space-y-2 pb-4">
+          <ul className="space-y-1.5 overflow-hidden rounded-[12px] border border-line pb-1 pt-1">
             {filteredMedia.map((item: any) => (
-              <div
-                key={item.id}
-                className="group flex items-center space-x-4 p-3 bg-neomorphic-surface/30 border border-neomorphic-border/50 rounded-xl hover:bg-neomorphic-surface/60 hover:shadow-md hover:border-electric-blue/30 cursor-pointer transition-all duration-200"
-                onClick={() => openFile(item.url)}
-              >
-                <div className="w-12 h-12 bg-black/5 dark:bg-white/5 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden relative">
-                  {item.category === "images" ? (
-                    <img
-                      src={item.url}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.style.display = "none";
-                        target.nextElementSibling?.classList.remove("hidden");
-                      }}
-                    />
-                  ) : (
-                    getFileIcon(item.type, item.category)
-                  )}
-                  <div className="hidden">
-                    {getFileIcon(item.type, item.category)}
+              <li key={item.id}>
+                <button
+                  className="group flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-wash"
+                  onClick={() => openFile(item.url)}
+                >
+                  <div className="relative flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash">
+                    {item.category === "images" ? (
+                      <img
+                        src={item.url}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = "none";
+                          target.nextElementSibling?.classList.remove("hidden");
+                        }}
+                      />
+                    ) : (
+                      getFileIcon(item.type, item.category)
+                    )}
+                    <div className="hidden">
+                      {getFileIcon(item.type, item.category)}
+                    </div>
                   </div>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-medium text-neomorphic-text truncate text-sm group-hover:text-electric-blue transition-colors">
-                    {item.name}
-                  </h3>
-                  <div className="flex items-center gap-2 text-xs text-neomorphic-text-secondary mt-0.5">
-                    <span>{formatFileSize(item.size || 0)}</span>
-                    <span>•</span>
-                    <span>{item.uploadedBy}</span>
-                    <span>•</span>
-                    <span>{formatDate(item.uploadedAt)}</span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {item.name}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[13px] text-fog">
+                      {formatFileSize(item.size || 0)} · {item.uploadedBy} ·{" "}
+                      {formatDate(item.uploadedAt)}
+                    </span>
                   </div>
-                </div>
-                <div className="p-2 rounded-full hover:bg-neomorphic-surface text-neomorphic-text-secondary hover:text-electric-blue transition-colors opacity-0 group-hover:opacity-100">
-                  <ExternalLink className="h-4 w-4" />
-                </div>
-              </div>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-fog opacity-0 group-hover:opacity-100" />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
     </div>

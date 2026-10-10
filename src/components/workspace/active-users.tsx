@@ -51,18 +51,18 @@ export function ActiveUsers({
   // Determine activity status color based on user status and last activity
   const getActivityColor = (user: ActiveUser) => {
     // If user has explicit status, use that
-    if (user.status === "online") return "bg-soft-green";
+    if (user.status === "online") return "bg-accent";
     if (user.status === "away") return "bg-warm-orange";
-    if (user.status === "offline") return "bg-gray-400";
+    if (user.status === "offline") return "bg-line";
 
     // Fallback to time-based status for backwards compatibility
     const now = Date.now();
     const diff = now - user.lastActivity;
     const minutes = Math.floor(diff / (1000 * 60));
 
-    if (minutes < 5) return "bg-soft-green"; // Very recent
+    if (minutes < 5) return "bg-accent"; // Very recent
     if (minutes < 30) return "bg-warm-orange"; // Recent
-    return "bg-gray-400"; // Older
+    return "bg-line"; // Older
   };
 
   if (uniqueUsers.length === 0) {

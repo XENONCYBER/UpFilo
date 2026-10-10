@@ -41,7 +41,7 @@ export function WorkspaceUserSection({
           </AvatarFallback>
         </Avatar>
         {/* Online status indicator */}
-        <span className="absolute bottom-0 right-0 w-3 h-3 bg-soft-green rounded-full border-2 border-neomorphic-bg shadow-sm animate-pulse" />
+        <span className="absolute bottom-0 right-0 w-3 h-3 bg-accent rounded-full border-2 border-paper" />
       </div>
 
       {!isCollapsed && (

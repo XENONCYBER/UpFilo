@@ -68,16 +68,42 @@ export async function GET(
           contentType = 'image/webp';
           break;
         case 'mp4':
+        case 'm4v':
           contentType = 'video/mp4';
           break;
         case 'webm':
           contentType = 'video/webm';
+          break;
+        case 'mov':
+          contentType = 'video/quicktime';
+          break;
+        case 'avi':
+          contentType = 'video/x-msvideo';
+          break;
+        case 'mkv':
+          contentType = 'video/x-matroska';
+          break;
+        case 'ogv':
+          contentType = 'video/ogg';
           break;
         case 'mp3':
           contentType = 'audio/mpeg';
           break;
         case 'wav':
           contentType = 'audio/wav';
+          break;
+        case 'ogg':
+        case 'oga':
+          contentType = 'audio/ogg';
+          break;
+        case 'm4a':
+          contentType = 'audio/mp4';
+          break;
+        case 'opus':
+          contentType = 'audio/opus';
+          break;
+        case 'flac':
+          contentType = 'audio/flac';
           break;
         case 'pdf':
           contentType = 'application/pdf';

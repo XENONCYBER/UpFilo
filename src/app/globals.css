@@ -2,7 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Updated Design System - Neumorphic & Glassmorphic */
+/*
+  UpFilo Calm — clean, friendly, no-slop design system.
+  Flat surfaces. Borders over shadows. One quiet accent color.
+  Inter only. Sentence case. Left aligned. Quiet everywhere
+  used sparingly for actions and focus, not fills.
+*/
 
 html,
 body,
@@ -14,158 +19,111 @@ body,
 
 @layer base {
   :root {
-    /* Neumorphic Light Theme Colors */
-    --neomorphic-bg: 231 14% 92%;
-    /* #e6e7ee */
-    --neomorphic-surface: 231 14% 92%;
-    /* #e6e7ee */
-    --neomorphic-text: 218 17% 35%;
-    /* #4a5568 */
-    --neomorphic-text-secondary: 216 14% 52%;
-    /* #718096 */
-    --neomorphic-border: 216 10% 84%;
-    /* #d0d5dd */
+    /* Core — light */
+    --paper: 0 0% 100%;
+    --wash: 150 8% 97%;
+    --ink: 160 4% 13%;
+    --fog: 150 4% 42%;
+    --line: 150 6% 90%;
+    --accent: 158 35% 38%;
+    --accent-deep: 158 42% 32%;
+    --accent-soft: 152 18% 94%;
+    --accent-ink: 0 0% 100%;
+    --sun: 38 92% 50%;
+    --danger: 4 68% 46%;
 
-    /* Neumorphic Shadow System */
+    /* Compat aliases so older class names keep working
+       but render the new calm palette */
+    --neomorphic-bg: var(--paper);
+    --neomorphic-surface: var(--paper);
+    --neomorphic-text: var(--ink);
+    --neomorphic-text-secondary: var(--fog);
+    --neomorphic-border: var(--line);
     --neomorphic-shadow-light: 0 0% 100%;
-    /* #ffffff */
-    --neomorphic-shadow-dark: 226 6% 66%;
-    /* #a3a6b0 */
+    --neomorphic-shadow-dark: 135 10% 88%;
     --neomorphic-shadow-inset-light: 0 0% 100%;
-    /* #ffffff */
-    --neomorphic-shadow-inset-dark: 226 6% 66%;
-    /* #a3a6b0 */
-
-    /* Glassmorphic Variables */
+    --neomorphic-shadow-inset-dark: 135 10% 88%;
     --glass-bg-channels: 0 0% 100%;
-    --glass-bg-alpha: 0.15;
-    --glass-border-channels: 0 0% 100%;
-    --glass-border-alpha: 0.25;
-    --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    --glass-blur: blur(12px);
+    --glass-bg-alpha: 1;
+    --glass-border-channels: 135 10% 88%;
+    --glass-border-alpha: 1;
+    --glass-shadow: 0 1px 2px rgba(27, 36, 32, 0.06);
+    --glass-blur: none;
+    --electric-blue: var(--accent);
+    --electric-purple: var(--accent);
+    --soft-green: var(--accent);
+    --warm-orange: var(--sun);
+    --coral-red: var(--danger);
+    --cyan-glow: var(--accent);
 
-    /* Accent Colors */
-    --electric-blue: 217 91% 60%;
-    /* #3b82f6 */
-    --electric-purple: 258 90% 66%;
-    /* #8b5cf6 */
-    --soft-green: 151 84% 39%;
-    /* #10b981 */
-    --warm-orange: 38 92% 50%;
-    /* #f59e0b */
-    --coral-red: 0 84% 60%;
-    /* #ef4444 */
-    --cyan-glow: 190 90% 50%;
-    /* #06b6d4 */
+    --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-    /* Typography Scale */
-    --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-body: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-    /* Legacy shadcn variables for compatibility */
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 10% 3.9%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --radius: 0.75rem;
+    /* shadcn compat */
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --card: var(--paper);
+    --card-foreground: var(--ink);
+    --popover: var(--paper);
+    --popover-foreground: var(--ink);
+    --primary: var(--accent);
+    --primary-foreground: var(--accent-ink);
+    --secondary: var(--wash);
+    --secondary-foreground: var(--ink);
+    --muted: var(--wash);
+    --muted-foreground: var(--fog);
+    --accent: var(--accent-soft);
+    --accent-foreground: var(--ink);
+    --destructive: var(--danger);
+    --destructive-foreground: 0 0% 100%;
+    --border: var(--line);
+    --input: var(--line);
+    --ring: var(--accent);
+    --radius: 0.625rem;
+    --chart-1: var(--accent);
+    --chart-2: 152 30% 45%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 152 15% 60%;
+    --chart-5: var(--danger);
   }
 
   .dark {
-    /* GitHub Dark Default Theme */
-    --neomorphic-bg: 215 21% 5%;
-    /* #0d1117 - main background */
-    --neomorphic-surface: 215 19% 9%;
-    /* #161b22 - elevated surfaces */
-    --neomorphic-text: 210 17% 93%;
-    /* #e6edf3 - primary text */
-    --neomorphic-text-secondary: 212 9% 58%;
-    /* #8d96a0 - secondary text */
-    --neomorphic-border: 212 12% 21%;
-    /* #30363d - borders */
+    /* True dark — neutral blue-gray bases, no green tint */
+    --paper: 220 15% 8%;
+    --wash: 220 12% 11%;
+    --ink: 210 15% 92%;
+    --fog: 215 10% 65%;
+    --line: 220 10% 18%;
 
-    /* GitHub Dark Shadows */
-    --neomorphic-shadow-light: 215 19% 12%;
-    /* slightly lighter for subtle depth */
-    --neomorphic-shadow-dark: 215 21% 3%;
-    /* deeper shadow */
-    --neomorphic-shadow-inset-light: 215 19% 12%;
-    --neomorphic-shadow-inset-dark: 215 21% 3%;
+    /* Accent — button-ready darkness, with brighter variant for focus/links */
+    --accent: 158 45% 34%;
+    --accent-deep: 158 50% 26%;
+    --accent-bright: 158 60% 68%;
+    --accent-soft: 158 25% 18%;
+    --accent-ink: 0 0% 100%;
 
-    /* GitHub Dark Glassmorphic Variables */
-    --glass-bg-channels: 210 17% 93%;
-    --glass-bg-alpha: 0.03;
-    --glass-border-channels: 210 17% 93%;
-    --glass-border-alpha: 0.08;
-    --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-    --glass-blur: blur(16px);
+    --sun: 42 90% 60%;
+    --danger: 4 85% 62%;
 
-    /* GitHub Dark Accent Colors */
-    --electric-blue: 212 92% 67%;
-    /* #58a6ff - GitHub blue */
-    --electric-purple: 267 79% 71%;
-    /* #a371f7 - GitHub purple */
-    --soft-green: 130 61% 52%;
-    /* #3fb950 - GitHub green */
-    --warm-orange: 42 84% 49%;
-    /* #d29922 - GitHub orange */
-    --coral-red: 3 90% 63%;
-    /* #f85149 - GitHub red */
-    --cyan-glow: 180 67% 55%;
-    /* #39c5cf - cyan accent */
-
-    /* Legacy shadcn dark variables - GitHub Dark */
-    --background: 215 21% 5%;
-    /* #0d1117 */
-    --foreground: 210 17% 93%;
-    /* #e6edf3 */
-    --card: 215 19% 9%;
-    /* #161b22 */
-    --card-foreground: 210 17% 93%;
-    --popover: 215 19% 9%;
-    --popover-foreground: 210 17% 93%;
-    --primary: 212 92% 67%;
-    /* GitHub blue */
-    --primary-foreground: 215 21% 5%;
-    --secondary: 215 19% 14%;
-    /* #21262d */
-    --secondary-foreground: 210 17% 93%;
-    --muted: 215 19% 14%;
-    --muted-foreground: 212 9% 58%;
-    --accent: 215 19% 14%;
-    --accent-foreground: 210 17% 93%;
-    --destructive: 3 90% 63%;
-    /* GitHub red */
-    --destructive-foreground: 210 17% 93%;
-    --border: 212 12% 21%;
-    /* #30363d */
-    --input: 212 12% 21%;
-    --ring: 212 92% 67%;
-    /* GitHub blue */
-    --chart-1: 212 92% 67%;
-    --chart-2: 130 61% 52%;
-    --chart-3: 42 84% 49%;
-    --chart-4: 267 79% 71%;
-    --chart-5: 3 90% 63%;
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --card: var(--wash);
+    --card-foreground: var(--ink);
+    --popover: var(--wash);
+    --popover-foreground: var(--ink);
+    --primary: var(--accent);
+    --primary-foreground: var(--accent-ink);
+    --secondary: var(--wash);
+    --secondary-foreground: var(--ink);
+    --muted: var(--wash);
+    --muted-foreground: var(--fog);
+    --accent: var(--accent-soft);
+    --accent-foreground: var(--ink);
+    --border: var(--line);
+    --input: var(--line);
+    --ring: var(--accent-bright);
+    --destructive: var(--danger);
+    --destructive-foreground: var(--accent-ink);
   }
 }
 
@@ -175,731 +133,450 @@ body,
   }
 
   body {
-    background: hsl(var(--neomorphic-bg));
-    color: hsl(var(--neomorphic-text));
+    background: hsl(var(--paper));
+    color: hsl(var(--ink));
     font-family: var(--font-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background: hsl(var(--accent) / 0.14);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--accent));
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 }
 
-/* Neumorphic + Glassmorphic Design System */
 @layer components {
-
-  /* Typography Hierarchy */
+  /* Type — one family, clear scale, max 68ch for reading */
   .heading-xl {
-    font-family: var(--font-display);
-    font-size: 2.5rem;
-    font-weight: 700;
+    font-size: 2rem;
+    font-weight: 650;
     letter-spacing: -0.02em;
     line-height: 1.2;
-    background: linear-gradient(135deg, hsl(var(--neomorphic-text)), hsl(var(--neomorphic-text-secondary)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: hsl(var(--ink));
   }
 
   .heading-lg {
-    font-family: var(--font-display);
-    font-size: 2rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 1.5rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
     line-height: 1.3;
-    color: hsl(var(--neomorphic-text));
+    color: hsl(var(--ink));
   }
 
   .heading-md {
-    font-family: var(--font-display);
-    font-size: 1.5rem;
+    font-size: 1.125rem;
     font-weight: 600;
     letter-spacing: -0.01em;
     line-height: 1.4;
-    color: hsl(var(--neomorphic-text));
+    color: hsl(var(--ink));
   }
 
   .subtitle-lg {
-    font-family: var(--font-body);
-    font-size: 1.125rem;
-    color: hsl(var(--neomorphic-text-secondary));
+    font-size: 1rem;
+    color: hsl(var(--fog));
     line-height: 1.6;
+    max-width: 60ch;
   }
 
   .subtitle-md {
-    font-family: var(--font-body);
-    font-size: 1rem;
-    color: hsl(var(--neomorphic-text-secondary));
-    line-height: 1.5;
+    font-size: 0.875rem;
+    color: hsl(var(--fog));
+    line-height: 1.55;
   }
 
-  .text-gradient-primary {
-    background: linear-gradient(135deg, hsl(var(--electric-blue)), hsl(var(--electric-purple)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
+  .text-gradient-primary,
   .text-gradient-accent {
-    background: linear-gradient(135deg, hsl(var(--warm-orange)), hsl(var(--coral-red)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    background: none;
+    -webkit-background-clip: unset;
+    -webkit-text-fill-color: unset;
+    background-clip: unset;
+    color: hsl(var(--ink));
   }
 
-  /* Neumorphic Base Elements */
-  .neomorphic-raised {
-    background: hsl(var(--neomorphic-surface));
-    box-shadow:
-      8px 8px 16px hsl(var(--neomorphic-shadow-dark)),
-      -8px -8px 16px hsl(var(--neomorphic-shadow-light));
-    border: 1px solid hsl(var(--neomorphic-border));
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .neomorphic-pressed {
-    background: hsl(var(--neomorphic-surface));
-    box-shadow:
-      inset 4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      inset -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-    border: 1px solid hsl(var(--neomorphic-border));
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .neomorphic-flat {
-    background: hsl(var(--neomorphic-surface));
-    box-shadow:
-      4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-    border: 1px solid hsl(var(--neomorphic-border));
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Additional neomorphic shadow utilities */
-  .shadow-neomorphic {
-    box-shadow:
-      8px 8px 16px hsl(var(--neomorphic-shadow-dark)),
-      -8px -8px 16px hsl(var(--neomorphic-shadow-light));
-  }
-
-  .shadow-neomorphic-inset {
-    box-shadow:
-      inset 4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      inset -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-  }
-
-  .shadow-neomorphic-pressed {
-    box-shadow:
-      inset 6px 6px 12px hsl(var(--neomorphic-shadow-dark)),
-      inset -6px -6px 12px hsl(var(--neomorphic-shadow-light));
-  }
-
-  .shadow-neomorphic-soft {
-    box-shadow:
-      4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-  }
-
-  /* Glassmorphic Base Elements */
-  .glass {
-    background: hsl(var(--glass-bg-channels) / var(--glass-bg-alpha));
-    border: 1px solid hsl(var(--glass-border-channels) / var(--glass-border-alpha));
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    box-shadow: var(--glass-shadow);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
+  /* Surfaces — flat, 1px borders, one subtle shadow */
+  .neomorphic-raised,
+  .neomorphic-flat,
+  .card-neomorphic,
+  .card-glass,
+  .glass,
   .glass-elevated {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    box-shadow:
-      0 8px 32px rgba(0, 0, 0, 0.15),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    background: hsl(var(--paper));
+    border: 1px solid hsl(var(--line));
+    box-shadow: 0 1px 2px rgba(27, 36, 32, 0.06);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition: border-color 150ms ease, background-color 150ms ease;
   }
 
-  /* Button Components */
-  .btn-neomorphic {
-    background: hsl(var(--neomorphic-surface));
-    color: hsl(var(--neomorphic-text));
-    padding: 12px 24px;
-    border-radius: 16px;
-    border: none;
-    font-weight: 500;
-    cursor: pointer;
-    box-shadow:
-      6px 6px 12px hsl(var(--neomorphic-shadow-dark)),
-      -6px -6px 12px hsl(var(--neomorphic-shadow-light));
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  .card-neomorphic:hover,
+  .card-glass:hover,
+  .glass-hover:hover {
+    background: hsl(var(--paper));
+    border-color: hsl(var(--accent) / 0.3);
+    box-shadow: 0 1px 2px rgba(27, 36, 32, 0.06);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
-  .btn-neomorphic:hover {
-    box-shadow:
-      8px 8px 16px hsl(var(--neomorphic-shadow-dark)),
-      -8px -8px 16px hsl(var(--neomorphic-shadow-light));
+  .neomorphic-pressed,
+  .shadow-neomorphic,
+  .shadow-neomorphic-inset,
+  .shadow-neomorphic-pressed,
+  .shadow-neomorphic-soft {
+    box-shadow: none;
   }
 
-  .btn-neomorphic:active {
-    box-shadow:
-      inset 4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      inset -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-  }
-
-  .btn-glass {
-    background: hsl(var(--glass-bg-channels) / var(--glass-bg-alpha));
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid hsl(var(--glass-border-channels) / var(--glass-border-alpha));
-    color: hsl(var(--neomorphic-text));
-    padding: 12px 24px;
-    border-radius: 16px;
-    font-weight: 500;
-    cursor: pointer;
-    box-shadow: var(--glass-shadow);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .btn-glass:hover {
-    background: rgba(255, 255, 255, 0.15);
-    border-color: rgba(255, 255, 255, 0.3);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
-  }
-
-  .btn-primary {
-    background: linear-gradient(135deg, hsl(var(--electric-blue)), hsl(var(--electric-purple)));
-    color: white;
-    padding: 12px 24px;
-    border-radius: 16px;
-    border: none;
-    font-weight: 600;
-    cursor: pointer;
-    box-shadow:
-      0 8px 20px rgba(59, 130, 246, 0.3),
-      inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    position: relative;
-    overflow: hidden;
-  }
-
-  .btn-primary::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.1), transparent);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-  }
-
-  .btn-primary:hover {
-    box-shadow:
-      0 12px 28px rgba(59, 130, 246, 0.4),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  }
-
-  .btn-primary:hover::before {
-    opacity: 1;
-  }
-
-  /* Card Components */
-  .card-neomorphic {
-    background: hsl(var(--neomorphic-surface));
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow:
-      12px 12px 24px hsl(var(--neomorphic-shadow-dark)),
-      -12px -12px 24px hsl(var(--neomorphic-shadow-light));
-    border: 1px solid hsl(var(--neomorphic-border));
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .card-neomorphic:hover {
-    box-shadow:
-      16px 16px 32px hsl(var(--neomorphic-shadow-dark)),
-      -16px -16px 32px hsl(var(--neomorphic-shadow-light));
-  }
-
-  .card-glass {
-    background: hsl(var(--glass-bg-channels) / var(--glass-bg-alpha));
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid hsl(var(--glass-border-channels) / var(--glass-border-alpha));
-    border-radius: 24px;
-    padding: 24px;
-    box-shadow: var(--glass-shadow);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .card-glass:hover {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2);
-  }
-
-  /* Input Components */
-  .input-neomorphic {
-    background: hsl(var(--neomorphic-surface));
-    border: none;
-    border-radius: 16px;
-    padding: 16px 20px;
-    color: hsl(var(--neomorphic-text));
-    font-size: 14px;
-    box-shadow:
-      inset 4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      inset -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .input-neomorphic:focus {
-    outline: none;
-    box-shadow:
-      inset 6px 6px 12px hsl(var(--neomorphic-shadow-dark)),
-      inset -6px -6px 12px hsl(var(--neomorphic-shadow-light)),
-      0 0 0 2px hsl(var(--electric-blue));
-  }
-
-  .input-glass {
-    background: hsl(var(--glass-bg-channels) / var(--glass-bg-alpha));
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid hsl(var(--glass-border-channels) / var(--glass-border-alpha));
-    border-radius: 16px;
-    padding: 16px 20px;
-    color: hsl(var(--neomorphic-text));
-    font-size: 14px;
-    box-shadow: var(--glass-shadow);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .input-glass:focus {
-    outline: none;
-    background: rgba(255, 255, 255, 0.1);
-    border-color: hsl(var(--electric-blue));
-    box-shadow:
-      var(--glass-shadow),
-      0 0 0 2px rgba(59, 130, 246, 0.2);
-  }
-
-  .input-glass::placeholder {
-    color: hsl(var(--neomorphic-text-secondary));
-  }
-
-  /* Navigation Components */
-  .nav-item-neomorphic {
-    background: hsl(var(--neomorphic-surface));
-    border-radius: 12px;
-    padding: 12px 16px;
-    margin: 4px 0;
-    color: hsl(var(--neomorphic-text));
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    box-shadow:
-      4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      -4px -4px 8px hsl(var(--neomorphic-shadow-light));
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    cursor: pointer;
-  }
-
-  .nav-item-neomorphic:hover {
-    transform: translateY(-1px);
-    box-shadow:
-      6px 6px 12px hsl(var(--neomorphic-shadow-dark)),
-      -6px -6px 12px hsl(var(--neomorphic-shadow-light));
-  }
-
-  .nav-item-neomorphic.active {
-    box-shadow:
-      inset 3px 3px 6px hsl(var(--neomorphic-shadow-dark)),
-      inset -3px -3px 6px hsl(var(--neomorphic-shadow-light));
-    color: hsl(var(--electric-blue));
-  }
-
-  /* Sidebar Components */
-  .sidebar-neomorphic {
-    background: hsl(var(--neomorphic-bg));
-    box-shadow:
-      inset -1px 0 0 hsl(var(--neomorphic-border)),
-      4px 0 16px rgba(0, 0, 0, 0.05);
-  }
-
+  .sidebar-neomorphic,
   .sidebar-glass {
-    background: hsl(var(--glass-bg-channels) / var(--glass-bg-alpha));
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    border-right: 1px solid hsl(var(--glass-border-channels) / var(--glass-border-alpha));
-    box-shadow: var(--glass-shadow);
+    background: hsl(var(--wash));
+    border-right: 1px solid hsl(var(--line));
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
-  /* Message Bubble */
   .message-bubble-neomorphic {
-    background: hsl(var(--neomorphic-surface));
-    border-radius: 18px;
-    padding: 12px 16px;
-    margin: 8px 0;
-    box-shadow:
-      3px 3px 6px hsl(var(--neomorphic-shadow-dark)),
-      -3px -3px 6px hsl(var(--neomorphic-shadow-light));
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    box-shadow: none;
   }
 
   .message-bubble-neomorphic:hover {
-    box-shadow:
-      4px 4px 8px hsl(var(--neomorphic-shadow-dark)),
-      -4px -4px 8px hsl(var(--neomorphic-shadow-light));
+    box-shadow: none;
   }
 
-  /* Neomorphic surface hover state */
   .bg-neomorphic-surface-hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: hsl(var(--accent-soft));
   }
 
-  .dark .bg-neomorphic-surface-hover {
-    background: rgba(255, 255, 255, 0.03);
-  }
-
-  /* Better text hierarchy */
   .text-neomorphic-text {
-    color: hsl(var(--neomorphic-text));
+    color: hsl(var(--ink));
   }
 
   .text-neomorphic-text-secondary {
-    color: hsl(var(--neomorphic-text-secondary));
+    color: hsl(var(--fog));
   }
 
-  /* Channel-specific styles */
-  .channel-group-header {
-    transition: all 0.2s ease;
+  /* Buttons — solid accent, quiet secondary */
+  .btn-primary {
+    background: hsl(var(--accent));
+    color: hsl(var(--accent-ink));
+    padding: 0.625rem 1rem;
+    border-radius: 10px;
+    border: none;
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+    box-shadow: none;
+    transition: background-color 150ms ease;
+    position: static;
+    overflow: visible;
+  }
+
+  .btn-primary::before {
+    content: none;
+  }
+
+  .btn-primary:hover {
+    background: hsl(var(--accent-deep));
+    box-shadow: none;
+  }
+
+  .btn-neomorphic,
+  .btn-glass {
+    background: hsl(var(--paper));
+    color: hsl(var(--ink));
+    padding: 0.625rem 1rem;
+    border-radius: 10px;
+    border: 1px solid hsl(var(--line));
+    font-weight: 500;
+    font-size: 0.875rem;
+    cursor: pointer;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .btn-neomorphic:hover,
+  .btn-glass:hover {
+    background: hsl(var(--wash));
+    border-color: hsl(var(--line));
+    box-shadow: none;
+  }
+
+  .btn-neomorphic:active {
+    box-shadow: none;
+    transform: none;
+  }
+
+  /* Inputs — bordered, calm focus ring */
+  .input-neomorphic,
+  .input-glass {
+    background: hsl(var(--paper));
+    border: 1px solid hsl(var(--line));
+    border-radius: 10px;
+    padding: 0.625rem 0.875rem;
+    color: hsl(var(--ink));
+    font-size: 0.875rem;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .input-neomorphic:focus,
+  .input-glass:focus {
+    outline: none;
+    border-color: hsl(var(--accent));
+    box-shadow: 0 0 0 3px hsl(var(--accent) / 0.15);
+  }
+
+  .input-glass::placeholder {
+    color: hsl(var(--fog));
+  }
+
+  /* Nav + channels — plain rows, soft accent active state */
+  .nav-item-neomorphic {
+    background: transparent;
+    border-radius: 8px;
+    padding: 0.5rem 0.625rem;
+    margin: 1px 0;
+    color: hsl(var(--fog));
+    box-shadow: none;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .nav-item-neomorphic:hover {
+    transform: none;
+    box-shadow: none;
+    background: hsl(var(--accent-soft));
+    color: hsl(var(--ink));
+  }
+
+  .nav-item-neomorphic.active {
+    box-shadow: none;
+    background: hsl(var(--accent-soft));
+    color: hsl(var(--ink));
+    font-weight: 600;
   }
 
   .channel-group-header:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: transparent;
   }
 
   .channel-item {
-    transition: all 0.2s ease;
+    transition: background-color 150ms ease;
     word-break: break-word;
+    border-radius: 8px;
   }
 
   .channel-item:hover {
-    background: rgba(255, 255, 255, 0.06);
-    transform: translateX(2px);
+    background: hsl(var(--accent-soft));
+    transform: none;
   }
 
   .channel-item.active {
-    background: rgba(59, 130, 246, 0.15);
-    color: hsl(var(--electric-blue));
+    background: hsl(var(--accent-soft));
+    color: hsl(var(--ink));
+    font-weight: 600;
   }
 
-  /* Better scrollbar for channel list */
+  /* Utilities kept for compat, flattened */
+  .text-electric-blue,
+  .text-electric-purple,
+  .text-soft-green {
+    color: hsl(var(--accent));
+  }
+
+  .text-warm-orange {
+    color: hsl(var(--sun));
+  }
+
+  .text-coral-red {
+    color: hsl(var(--danger));
+  }
+
+  .bg-electric-blue,
+  .bg-electric-purple,
+  .bg-soft-green {
+    background: hsl(var(--accent));
+  }
+
+  .bg-warm-orange {
+    background: hsl(var(--sun));
+  }
+
+  .bg-coral-red {
+    background: hsl(var(--danger));
+  }
+
+  .gradient-primary,
+  .gradient-secondary,
+  .gradient-accent,
+  .gradient-surface {
+    background: hsl(var(--accent-soft));
+  }
+
+  .interactive-lift:hover {
+    transform: none;
+  }
+
+  .interactive-press:active {
+    transform: none;
+  }
+
+  .glow-hover:hover {
+    box-shadow: none;
+  }
+
+  .animate-float,
+  .animate-morph-glow,
+  .animate-glass-shimmer,
+  .liquid-orb,
+  .pulse-loading {
+    animation: none;
+  }
+
+  /* Scrollbars — thin, quiet */
+  .custom-scrollbar,
+  .channel-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--line)) transparent;
+    overflow-x: hidden;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar,
   .channel-scrollbar::-webkit-scrollbar {
-    width: 6px;
+    width: 8px;
   }
 
+  .custom-scrollbar::-webkit-scrollbar-track,
   .channel-scrollbar::-webkit-scrollbar-track {
     background: transparent;
   }
 
+  .custom-scrollbar::-webkit-scrollbar-thumb,
   .channel-scrollbar::-webkit-scrollbar-thumb {
-    background: hsl(var(--neomorphic-text-secondary));
-    border-radius: 3px;
-    opacity: 0.3;
+    background: hsl(var(--line));
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
 
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover,
   .channel-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--electric-blue));
-    opacity: 0.6;
-  }
-
-  /* Prevent horizontal overflow in sidebar */
-  .channel-scrollbar {
-    overflow-x: hidden;
+    background: hsl(var(--fog) / 0.5);
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
 
   .channel-scrollbar * {
     max-width: 100%;
     overflow-wrap: break-word;
-    word-wrap: break-word;
   }
 
-  .glass-hover {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  .smooth-transition,
+  .interactive-hover,
+  .scale-hover,
+  .focus-ring {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
   }
 
-  .glass-hover:hover {
-    backdrop-filter: blur(20px) saturate(200%);
-    -webkit-backdrop-filter: blur(20px) saturate(200%);
+  .interactive-hover:hover {
+    transform: none;
+    box-shadow: none;
   }
 
-  @layer utilities {
-
-    /* Color Utilities */
-    .text-electric-blue {
-      color: hsl(var(--electric-blue));
-    }
-
-    .text-electric-purple {
-      color: hsl(var(--electric-purple));
-    }
-
-    .text-soft-green {
-      color: hsl(var(--soft-green));
-    }
-
-    .text-warm-orange {
-      color: hsl(var(--warm-orange));
-    }
-
-    .text-coral-red {
-      color: hsl(var(--coral-red));
-    }
-
-    .bg-electric-blue {
-      background: hsl(var(--electric-blue));
-    }
-
-    .bg-electric-purple {
-      background: hsl(var(--electric-purple));
-    }
-
-    .bg-soft-green {
-      background: hsl(var(--soft-green));
-    }
-
-    .bg-warm-orange {
-      background: hsl(var(--warm-orange));
-    }
-
-    .bg-coral-red {
-      background: hsl(var(--coral-red));
-    }
-
-    /* Gradient Utilities */
-    .gradient-primary {
-      background: linear-gradient(135deg, hsl(var(--electric-blue)), hsl(var(--electric-purple)));
-    }
-
-    .gradient-secondary {
-      background: linear-gradient(135deg, hsl(var(--soft-green)), hsl(var(--cyan-glow)));
-    }
-
-    .gradient-accent {
-      background: linear-gradient(135deg, hsl(var(--warm-orange)), hsl(var(--coral-red)));
-    }
-
-    .gradient-surface {
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 100%);
-    }
-
-    /* Interactive Utilities */
-    .interactive-lift {
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .interactive-lift:hover {
-      transform: translateY(-2px);
-    }
-
-    .interactive-press {
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .interactive-press:active {
-      transform: scale(0.98);
-    }
-
-    /* Layout Utilities */
-    .depth-1 {
-      z-index: 10;
-    }
-
-    .depth-2 {
-      z-index: 20;
-    }
-
-    .depth-3 {
-      z-index: 30;
-    }
-
-    .depth-4 {
-      z-index: 40;
-    }
-
-    .depth-5 {
-      z-index: 50;
-    }
+  .scale-hover:hover {
+    transform: none;
   }
 
-  /* Animations */
-  @keyframes float {
-
-    0%,
-    100% {
-      transform: translateY(0px) rotate(0deg);
-    }
-
-    33% {
-      transform: translateY(-8px) rotate(1deg);
-    }
-
-    66% {
-      transform: translateY(4px) rotate(-1deg);
-    }
+  .focus-ring:focus-visible {
+    outline: 2px solid hsl(var(--accent));
+    outline-offset: 2px;
+    border-color: hsl(var(--accent));
+    box-shadow: 0 0 0 3px hsl(var(--accent) / 0.15);
   }
 
-  @keyframes morphGlow {
-
-    0%,
-    100% {
-      box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
-    }
-
-    50% {
-      box-shadow: 0 0 30px rgba(139, 92, 246, 0.4);
-    }
-  }
-
-  @keyframes glassShimmer {
-    0% {
-      background-position: -200% 0;
-    }
-
-    100% {
-      background-position: 200% 0;
-    }
-  }
-
-  .animate-float {
-    animation: float 6s ease-in-out infinite;
-  }
-
-  .animate-morph-glow {
-    animation: morphGlow 3s ease-in-out infinite;
-  }
-
-  .animate-glass-shimmer {
-    background: linear-gradient(90deg,
-        transparent,
-        rgba(255, 255, 255, 0.1),
-        transparent);
-    background-size: 200% 100%;
-    animation: glassShimmer 2s infinite;
-  }
-
-  /* Scrollbar Styling */
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 8px;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: hsl(var(--neomorphic-surface));
-    border-radius: 4px;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: hsl(var(--neomorphic-shadow-dark));
-    border-radius: 4px;
-    border: 2px solid hsl(var(--neomorphic-surface));
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--electric-blue));
-  }
-
-  /* Quill Editor Custom Styles */
+  /* Quill — match calm input */
   .ql-custom .ql-editor {
     border: none;
-    font-size: 14px;
-    min-height: 60px;
-    max-height: 120px;
-    padding: 8px 12px;
-    background: hsl(var(--neomorphic-surface));
-    color: hsl(var(--neomorphic-text));
-    line-height: 1.3;
+    font-size: 0.875rem;
+    min-height: 56px;
+    max-height: 160px;
+    padding: 0.625rem 0.75rem;
+    background: transparent;
+    color: hsl(var(--ink));
+    line-height: 1.55;
     overflow-y: auto;
   }
 
-  /* Code block styling in Quill editor */
   .ql-custom .ql-editor pre.ql-syntax,
   .ql-custom .ql-editor .ql-code-block-container {
-    background: hsl(var(--neomorphic-bg));
-    border: 1px solid hsl(var(--neomorphic-border));
+    background: hsl(var(--wash));
+    border: 1px solid hsl(var(--line));
     border-radius: 8px;
-    padding: 12px;
-    margin: 8px 0;
-    font-family: 'Fira Code', 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-    font-size: 13px;
-    color: hsl(var(--neomorphic-text));
+    padding: 0.75rem;
+    margin: 0.5rem 0;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.8125rem;
+    color: hsl(var(--ink));
     overflow-x: auto;
   }
 
-  .dark .ql-custom .ql-editor pre.ql-syntax,
-  .dark .ql-custom .ql-editor .ql-code-block-container {
-    background: #161b22;
-    border-color: #30363d;
-  }
-
   .ql-custom .ql-editor::before {
-    color: hsl(var(--neomorphic-text-secondary));
+    color: hsl(var(--fog));
     font-style: normal;
-    opacity: 1;
-    transition: opacity 0.2s ease;
-  }
-
-  .dark .ql-custom .ql-editor::before {
-    color: hsl(var(--neomorphic-text));
-    opacity: 0.6;
   }
 
   .ql-custom .ql-toolbar {
     border: none;
-    border-bottom: 1px solid hsl(var(--neomorphic-border));
-    padding: 8px 12px;
-    background: hsl(var(--neomorphic-surface));
-    border-radius: 12px 12px 0 0;
+    border-bottom: 1px solid hsl(var(--line));
+    padding: 0.375rem 0.5rem;
+    background: transparent;
+    border-radius: 0;
   }
 
   .ql-custom .ql-toolbar .ql-formats {
-    margin-right: 12px;
+    margin-right: 0.5rem;
   }
 
   .ql-custom .ql-toolbar button {
     border: none;
-    border-radius: 8px;
-    padding: 8px;
-    margin: 3px;
-    background: hsl(var(--neomorphic-surface));
-    color: hsl(var(--neomorphic-text));
-    box-shadow:
-      3px 3px 6px hsl(var(--neomorphic-shadow-dark)),
-      -3px -3px 6px hsl(var(--neomorphic-shadow-light));
-    transition: all 0.2s ease;
-    width: 34px;
-    height: 34px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    border-radius: 6px;
+    padding: 0.375rem;
+    margin: 1px;
+    background: transparent;
+    color: hsl(var(--fog));
+    box-shadow: none;
+    transition: background-color 150ms ease, color 150ms ease;
+    width: 28px;
+    height: 28px;
   }
 
   .ql-custom .ql-toolbar button:hover {
-    background: hsl(var(--neomorphic-surface));
-    box-shadow:
-      inset 2px 2px 4px hsl(var(--neomorphic-shadow-dark)),
-      inset -2px -2px 4px hsl(var(--neomorphic-shadow-light));
-    transform: translateY(1px);
-    color: hsl(var(--electric-blue));
+    background: hsl(var(--wash));
+    box-shadow: none;
+    transform: none;
+    color: hsl(var(--ink));
   }
 
   .ql-custom .ql-toolbar button.ql-active {
-    background: hsl(var(--electric-blue));
-    color: white;
-    box-shadow:
-      inset 2px 2px 4px rgba(0, 0, 0, 0.2),
-      inset -2px -2px 4px rgba(255, 255, 255, 0.1);
-    transform: translateY(1px);
+    background: hsl(var(--accent-soft));
+    color: hsl(var(--ink));
+    box-shadow: none;
+    transform: none;
   }
 
   .ql-custom .ql-stroke {
@@ -912,264 +589,73 @@ body,
   }
 
   .ql-custom .ql-picker {
-    color: hsl(var(--neomorphic-text));
-    border-radius: 8px;
-    padding: 4px 8px;
-    background: hsl(var(--neomorphic-surface));
-    box-shadow:
-      3px 3px 6px hsl(var(--neomorphic-shadow-dark)),
-      -3px -3px 6px hsl(var(--neomorphic-shadow-light));
-    transition: all 0.2s ease;
+    color: hsl(var(--fog));
+    border-radius: 6px;
+    padding: 2px 6px;
+    background: transparent;
+    box-shadow: none;
   }
 
   .ql-custom .ql-picker:hover {
-    box-shadow:
-      inset 2px 2px 4px hsl(var(--neomorphic-shadow-dark)),
-      inset -2px -2px 4px hsl(var(--neomorphic-shadow-light));
-    color: hsl(var(--electric-blue));
+    box-shadow: none;
+    background: hsl(var(--wash));
+    color: hsl(var(--ink));
   }
 
   .ql-custom .ql-picker-options {
-    background: hsl(var(--neomorphic-surface));
-    backdrop-filter: blur(12px);
-    border: 1px solid hsl(var(--neomorphic-border));
-    border-radius: 12px;
-    box-shadow:
-      8px 8px 16px hsl(var(--neomorphic-shadow-dark)),
-      -8px -8px 16px hsl(var(--neomorphic-shadow-light));
+    background: hsl(var(--paper));
+    border: 1px solid hsl(var(--line));
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(27, 36, 32, 0.12);
     margin-top: 4px;
     z-index: 1000;
+    backdrop-filter: none;
   }
 
   .ql-custom .ql-picker-item {
-    color: hsl(var(--neomorphic-text));
-    padding: 8px 12px;
-    border-radius: 8px;
-    margin: 4px;
-    transition: all 0.2s ease;
+    color: hsl(var(--ink));
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    margin: 2px;
   }
 
   .ql-custom .ql-picker-item:hover {
-    background: hsl(var(--neomorphic-surface));
-    box-shadow:
-      inset 2px 2px 4px hsl(var(--neomorphic-shadow-dark)),
-      inset -2px -2px 4px hsl(var(--neomorphic-shadow-light));
-    color: hsl(var(--electric-blue));
+    background: hsl(var(--wash));
+    box-shadow: none;
+    color: hsl(var(--ink));
   }
 
-  /* Quill Tooltip / Link Input Dialog Styling - Hidden since we use custom inline input */
   .ql-custom .ql-tooltip {
     display: none !important;
   }
 
-  /* Dark mode specific enhancements for Quill */
-  .dark .ql-custom .ql-toolbar button {
-    background: hsl(var(--neomorphic-surface));
-    color: hsl(var(--neomorphic-text));
-    border: 1px solid rgba(255, 255, 255, 0.05);
+  .dark .ql-custom .ql-toolbar button,
+  .dark .btn-neomorphic,
+  .dark svg {
+    color: inherit;
   }
 
-  .dark .ql-custom .ql-toolbar button:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: hsl(var(--electric-blue));
-    border-color: rgba(59, 130, 246, 0.3);
-  }
-
-  .dark .ql-custom .ql-toolbar button.ql-active {
-    background: hsl(var(--electric-blue));
-    color: white;
-    border-color: hsl(var(--electric-blue));
-  }
-
-  .dark .ql-custom .ql-stroke {
-    stroke: hsl(var(--neomorphic-text));
-  }
-
-  .dark .ql-custom .ql-fill {
-    fill: hsl(var(--neomorphic-text));
-  }
-
-  .dark .ql-custom .ql-picker {
-    color: hsl(var(--neomorphic-text));
-    background: hsl(var(--neomorphic-surface));
-    border: 1px solid rgba(255, 255, 255, 0.05);
-  }
-
-  /* Enhanced dark mode button visibility */
   .dark .btn-neomorphic {
-    background: hsl(var(--neomorphic-surface));
-    color: hsl(var(--neomorphic-text));
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: hsl(var(--paper));
+    border: 1px solid hsl(var(--line));
   }
 
   .dark .btn-neomorphic:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: hsl(var(--electric-blue));
-    border-color: rgba(59, 130, 246, 0.3);
-  }
-
-  .dark .btn-neomorphic svg {
-    color: hsl(var(--neomorphic-text));
-    opacity: 0.9;
-  }
-
-  .dark .btn-neomorphic:hover svg {
-    color: hsl(var(--electric-blue));
-    opacity: 1;
-  }
-
-  /* Ensure all icons in dark mode are visible */
-  .dark svg {
-    color: hsl(var(--neomorphic-text));
+    background: hsl(var(--wash));
+    border-color: hsl(var(--line));
   }
 
   .dark .text-neomorphic-text-secondary svg {
-    color: hsl(var(--neomorphic-text-secondary));
+    color: hsl(var(--fog));
   }
+}
 
-  /* Enhanced UI Refinements */
-  .smooth-transition {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-
-  .interactive-hover {
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .interactive-hover:hover {
-    transform: translateY(-1px);
-    box-shadow:
-      0 4px 12px rgba(0, 0, 0, 0.1),
-      0 2px 4px rgba(0, 0, 0, 0.05);
-  }
-
-  .scale-hover {
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .scale-hover:hover {
-    transform: scale(1.02);
-  }
-
-  .glow-hover {
-    position: relative;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .glow-hover:hover {
-    box-shadow:
-      0 0 20px rgba(59, 130, 246, 0.3),
-      0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-
-  /* Enhanced loading states */
-  .pulse-loading {
-    animation: pulse-glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-
-  @keyframes pulse-glow {
-
-    0%,
-    100% {
-      opacity: 1;
-      box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4);
-    }
-
-    50% {
-      opacity: 0.8;
-      box-shadow: 0 0 0 10px rgba(59, 130, 246, 0);
-    }
-  }
-
-  /* Improved scrollbars */
-  .custom-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--neomorphic-border)) transparent;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--neomorphic-border));
-    border-radius: 3px;
-    transition: background-color 0.2s ease;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--electric-blue));
-  }
-
-  /* Enhanced focus styles */
-  .focus-ring {
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .focus-ring:focus-visible {
-    outline: 2px solid hsl(var(--electric-blue));
-    outline-offset: 2px;
-    border-color: hsl(var(--electric-blue));
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
-  }
-
-  /* Liquid display animations */
-  @keyframes liquidFloat {
-
-    0%,
-    100% {
-      transform: translate(0, 0) rotate(0deg);
-    }
-
-    33% {
-      transform: translate(10px, -10px) rotate(120deg);
-    }
-
-    66% {
-      transform: translate(-5px, 5px) rotate(240deg);
-    }
-  }
-
-  @keyframes liquidPulse {
-
-    0%,
-    100% {
-      opacity: 0.2;
-      transform: scale(1);
-    }
-
-    50% {
-      opacity: 0.4;
-      transform: scale(1.1);
-    }
-  }
-
-  @keyframes liquidShimmer {
-    0% {
-      background-position: -200% 0;
-    }
-
-    100% {
-      background-position: 200% 0;
-    }
-  }
-
-  .liquid-orb {
-    animation: liquidFloat 6s ease-in-out infinite;
-  }
-
-  .liquid-orb:nth-child(2) {
-    animation-delay: -2s;
-    animation-duration: 8s;
-  }
-
-  .liquid-orb:nth-child(3) {
-    animation-delay: -4s;
-    animation-duration: 7s;
-  }
-
 }

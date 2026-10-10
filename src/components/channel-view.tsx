@@ -255,17 +255,16 @@ export function ChannelView({
   if (!isValidChannelId) {
     return (
       <div className={`flex flex-col h-full ${className}`}>
-        <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/20 to-indigo-50/30 dark:from-[#0d1117] dark:via-[#0d1117] dark:to-[#161b22]">
-          <div className="text-center p-8 max-w-md">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-500 dark:from-[#58a6ff] dark:to-[#79c0ff] flex items-center justify-center mx-auto mb-6 shadow-lg shadow-blue-500/30 dark:shadow-[#58a6ff]/20">
-              <Hash className="h-10 w-10 text-white" />
+        <div className="flex flex-1 items-center justify-center bg-paper px-6">
+          <div className="w-full max-w-md py-12">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-pine-soft">
+              <Hash className="h-5 w-5 text-ink" />
             </div>
-            <h3 className="text-2xl font-bold bg-gradient-to-r from-slate-800 to-slate-600 dark:from-[#e6edf3] dark:to-[#8d96a0] bg-clip-text text-transparent mb-3">
-              Select a Channel
+            <h3 className="mt-4 text-xl font-semibold tracking-tight">
+              Choose a channel
             </h3>
-            <p className="text-slate-500 dark:text-[#8d96a0]">
-              Choose a channel from the sidebar to start chatting or create a
-              new one to collaborate with your team.
+            <p className="mt-1.5 text-[15px] leading-relaxed text-fog">
+              Pick one from the sidebar, or create a new one for your topic.
             </p>
           </div>
         </div>
@@ -282,23 +281,23 @@ export function ChannelView({
         {/* Channel Header - Fixed height, fixed on mobile */}
         <header
           className={cn(
-            "h-14 min-h-[56px] flex-shrink-0 flex items-center justify-between px-6 border-b border-slate-200/50 dark:border-[#30363d] bg-white/70 dark:bg-[#0d1117]/95 backdrop-blur-xl z-20",
+            "z-20 flex h-14 min-h-[56px] flex-shrink-0 items-center justify-between border-b border-line bg-paper px-4",
             isMobile && "sticky top-0"
           )}
         >
-          <div className="flex items-center gap-3">
-            <div className="text-blue-600 dark:text-[#58a6ff] p-1.5 rounded-lg bg-blue-500/10 dark:bg-[#58a6ff]/10">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg bg-pine-soft p-1.5 text-ink">
               {getChannelIcon()}
             </div>
-            <div className="flex flex-col">
-              <h2 className="font-bold text-slate-800 dark:text-[#e6edf3] text-base leading-tight">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[15px] font-semibold tracking-tight text-ink">
                 {channelType === "user" ? channelName : `#${channelName}`}
               </h2>
-              <span className="text-[10px] font-medium text-slate-500 dark:text-[#8d96a0] uppercase tracking-wider">
+              <span className="text-[13px] text-fog">
                 {channelType === "private"
                   ? "Private"
                   : channelType === "user"
-                    ? "Direct Message"
+                    ? "Direct message"
                     : "Channel"}
               </span>
             </div>
@@ -310,16 +309,16 @@ export function ChannelView({
               variant="ghost"
               size="icon"
               onClick={() => setIsSearchOpen(!isSearchOpen)}
-              className="h-8 w-8 rounded-lg text-slate-500 dark:text-[#8d96a0] hover:text-blue-600 dark:hover:text-[#58a6ff] hover:bg-slate-100 dark:hover:bg-[#21262d] transition-all"
+              className="h-8 w-8 rounded-lg text-fog hover:bg-wash hover:text-ink"
               title="Search in channel"
             >
-              <Search className="h-4 w-4 text-slate-500 dark:text-[#8d96a0] stroke-current" />
+              <Search className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-lg text-slate-500 dark:text-[#8d96a0] hover:text-blue-600 dark:hover:text-[#58a6ff] hover:bg-slate-100 dark:hover:bg-[#21262d] transition-all"
-              title="Channel Details"
+              className="h-8 w-8 rounded-lg text-fog hover:bg-wash hover:text-ink"
+              title="Channel details"
             >
               <MoreVertical className="h-4 w-4" />
             </Button>
@@ -362,25 +361,16 @@ export function ChannelView({
           className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-4 custom-scrollbar"
         >
           <div>
-            {/* Channel Welcome Message */}
-            <div className="text-center py-10 border-b border-slate-200/50 dark:border-[#30363d]/50 mb-6">
-              <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 bg-gradient-to-br from-blue-500/10 to-cyan-500/10 dark:from-[#58a6ff]/10 dark:to-[#58a6ff]/5">
-                <div className="text-blue-600 dark:text-[#58a6ff] transform scale-125">
-                  {getChannelIcon()}
-                </div>
-              </div>
-              <h3 className="text-xl font-bold text-slate-800 dark:text-[#e6edf3] mb-2">
-                Welcome to #{channelName}
+            {/* Channel intro — plain, one line */}
+            <div className="border-b border-line py-8">
+              <h3 className="text-lg font-semibold tracking-tight">
+                {channelType === "user" ? channelName : `#${channelName}`}
               </h3>
-              <p className="text-slate-500 dark:text-[#8d96a0] max-w-lg mx-auto">
-                This is the beginning of the{" "}
-                <span className="font-semibold text-blue-600 dark:text-[#58a6ff]">
-                  #{channelName}
-                </span>{" "}
-                channel.
+              <p className="mt-1 max-w-[62ch] text-sm leading-relaxed text-fog">
+                This is the start of the conversation
                 {channelType === "private"
-                  ? " Private discussions."
-                  : " Start conversations with your team."}
+                  ? ". Only members can see it."
+                  : ". Say hello and share the first file."}
               </p>
             </div>
 
@@ -448,17 +438,17 @@ export function ChannelView({
 
         {/* Message Input - Fixed at bottom, never overlaps */}
         {/* Mobile: Show button to expand, Desktop: Always show full input */}
-        <footer className="flex-shrink-0 border-t border-slate-200/50 dark:border-[#30363d] bg-white/70 dark:bg-[#0d1117]/95">
+        <footer className="flex-shrink-0 border-t border-line bg-paper">
           {/* Mobile collapsed state - just a button */}
           {isMobile && !isMobileChatExpanded && (
             <div className="px-4 py-3">
               <button
                 onClick={() => setIsMobileChatExpanded(true)}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-slate-100 dark:bg-[#21262d] hover:bg-slate-200 dark:hover:bg-[#30363d] rounded-xl text-slate-500 dark:text-[#8d96a0] transition-colors"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-line bg-wash px-4 py-3 text-fog"
               >
                 <MessageSquare className="h-5 w-5" />
                 <span className="text-sm font-medium">
-                  Tap to type a message...
+                  Write a message
                 </span>
               </button>
             </div>
@@ -468,15 +458,15 @@ export function ChannelView({
           {isMobile && isMobileChatExpanded && (
             <div
               ref={chatInputContainerRef}
-              className="fixed inset-x-0 bottom-0 z-50 bg-white dark:bg-[#0d1117] border-t border-slate-200/50 dark:border-[#30363d] shadow-2xl"
+              className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-paper shadow-pop"
             >
-              <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200/50 dark:border-[#30363d]">
-                <span className="text-sm font-medium text-slate-600 dark:text-[#8d96a0]">
+              <div className="flex items-center justify-between border-b border-line px-4 py-2">
+                <span className="text-sm font-medium text-fog">
                   Message #{channelName}
                 </span>
                 <button
                   onClick={() => setIsMobileChatExpanded(false)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#21262d] text-slate-500 dark:text-[#8d96a0]"
+                  className="rounded-lg p-1.5 text-fog hover:bg-wash hover:text-ink"
                 >
                   <X className="h-5 w-5" />
                 </button>

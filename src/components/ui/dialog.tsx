@@ -77,11 +77,14 @@ export function DialogContent({
   children,
   className,
   onClose,
+  dismissible = true,
   ...props
 }: {
   children: React.ReactNode;
   className?: string;
   onClose?: () => void;
+  /** When false, the dialog cannot be closed via backdrop, Escape, or X. */
+  dismissible?: boolean;
 } & React.HTMLAttributes<HTMLDivElement>) {
   const context = React.useContext(DialogContext);
   if (!context) throw new Error("DialogContent must be used within Dialog");
@@ -111,7 +114,7 @@ export function DialogContent({
 
       // Handle escape key
       const handleEscape = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && dismissible) {
           context.onOpenChange(false);
           onClose?.();
         }
@@ -136,6 +139,7 @@ export function DialogContent({
   if (!context.open || !mounted) return null;
 
   const safeClose = () => {
+    if (!dismissible) return; // gated dialogs ignore close requests
     // Don't close if user is interacting with the content
     if (isInteractingRef.current) {
       return;
@@ -149,6 +153,7 @@ export function DialogContent({
   };
 
   const handleBackdropClick = (e: React.MouseEvent) => {
+    if (!dismissible) return;
     // Only close if clicking directly on the backdrop element
     if (e.target === e.currentTarget) {
       safeClose();
@@ -197,7 +202,7 @@ export function DialogContent({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in-0 duration-300"
+        className={cn("fixed inset-0 bg-black/45", !dismissible && "cursor-default")}
         onClick={handleBackdropClick}
         onTouchStart={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
@@ -208,10 +213,9 @@ export function DialogContent({
         ref={contentRef}
         className={cn(
           "relative z-[10000] w-full max-w-lg max-h-[85vh] overflow-y-auto",
-          "bg-neomorphic-bg/95 backdrop-blur-xl border border-neomorphic-border/50",
-          "rounded-2xl p-6",
-          "animate-in zoom-in-95 slide-in-from-bottom-4 duration-300",
-          "shadow-2xl shadow-black/20",
+          "bg-paper border border-line",
+          "rounded-[14px] p-6",
+          "shadow-pop",
           className
         )}
         style={{ zIndex: 10000 }}
@@ -221,17 +225,19 @@ export function DialogContent({
         onMouseDown={handleContentMouseDown}
         {...props}
       >
-        {/* Close button */}
-        <button
-          onClick={() => {
-            context.onOpenChange(false);
-            onClose?.();
-          }}
-          className="absolute right-4 top-4 p-2 rounded-lg hover:bg-neomorphic-surface text-neomorphic-text-secondary hover:text-neomorphic-text transition-all duration-200"
-        >
-          <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
-        </button>
+        {/* Close button — only when the dialog can be dismissed */}
+        {dismissible && (
+          <button
+            onClick={() => {
+              context.onOpenChange(false);
+              onClose?.();
+            }}
+            className="absolute right-4 top-4 p-2 rounded-lg hover:bg-wash text-fog hover:text-ink transition-colors"
+          >
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close</span>
+          </button>
+        )}
 
         {children}
       </div>

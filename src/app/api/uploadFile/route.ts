@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { uploadFileToB2 } from '@/lib/backblaze';
+import { uploadFileToB2, sanitizeFileName } from '@/lib/backblaze';
+
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,16 +15,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate file size (max 100MB)
-    const maxSize = 100 * 1024 * 1024; // 100MB
-    if (file.size > maxSize) {
+    // Reject empty files early — storage backends refuse them and the
+    // error would otherwise surface as a generic failure.
+    if (file.size === 0) {
       return NextResponse.json(
-        { error: 'File too large. Maximum size is 100MB.' },
+        { error: `"${file.name}" is empty and cannot be uploaded.` },
         { status: 400 }
       );
     }
 
-    // Allow all file types - no restriction
+    // Validate file size (max 100MB)
+    const maxSize = 100 * 1024 * 1024; // 100MB
+    if (file.size > maxSize) {
+      const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+      return NextResponse.json(
+        { error: `"${file.name}" is ${sizeMB} MB. Files must be 100 MB or smaller.` },
+        { status: 413 }
+      );
+    }
+
+    // All file types are allowed. Fall back to a generic type when the
+    // browser does not report one (common for .mkv, .heic, .psd, …).
+    const fileName = sanitizeFileName(file.name);
+    const fileType = file.type || 'application/octet-stream';
+
     // Convert file to buffer
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
@@ -30,27 +46,28 @@ export async function POST(request: NextRequest) {
     // Upload to Backblaze B2
     const result = await uploadFileToB2(
       buffer,
-      file.name,
-      file.type
+      fileName,
+      fileType
     );
 
     return NextResponse.json({
       id: result.fileId,
-      name: result.originalName || file.name, // Use original filename for display
+      name: result.originalName || fileName, // Use original filename for display
       storageName: result.fileName, // B2 storage name (for deletion)
       url: result.url,
       size: result.size,
-      type: file.type,
+      type: fileType,
       success: true,
     });
 
   } catch (error) {
     console.error('Upload error:', error);
-    
+
+    const details = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json(
-      { 
+      {
         error: 'Failed to upload file',
-        details: error instanceof Error ? error.message : 'Unknown error'
+        details,
       },
       { status: 500 }
     );

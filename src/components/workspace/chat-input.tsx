@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Quill from "quill";
 import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
-import { uploadFiles, UploadedFile, UploadProgress } from "@/lib/upload";
+import { uploadFiles, UploadedFile, UploadProgress, MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB, formatFileSize } from "@/lib/upload";
 import { useMentionParser } from "./mentions";
 import { useReply } from "../ReplyProvider";
 import { ReplyPreview } from "../ReplyPreview";
@@ -75,38 +75,65 @@ export const ChatInput = ({
       // Upload files to Backblaze B2 if any
       let uploadedFiles: UploadedFile[] = [];
       if (hasFileContent) {
-        try {
-          // Initialize progress state immediately to show pending files
-          const initialProgress = images.map(file => ({
-            file,
-            progress: 0,
-            status: 'pending' as const
-          }));
-          setUploadProgress(initialProgress);
-          
-          uploadedFiles = await uploadFiles(images, (progress) => {
-            setUploadProgress([...progress]); // Create new array to trigger re-render
-          });
-          toast.success(
-            `${uploadedFiles.length} file(s) uploaded successfully`
-          );
-          // Clear progress after completion
-          setTimeout(() => {
-            setUploadProgress([]);
-          }, 2000);
-        } catch (error) {
-          console.error("File upload failed:", error);
+        // Check sizes up front so oversized files fail fast with a clear
+        // reason instead of a generic error after a long upload.
+        const tooBig = images.filter((f) => f.size > MAX_FILE_SIZE_BYTES);
+        const empty = images.filter((f) => f.size === 0);
+        const sendable = images.filter(
+          (f) => f.size > 0 && f.size <= MAX_FILE_SIZE_BYTES
+        );
+        tooBig.forEach((f) =>
           toast.error(
-            "Failed to upload files. Message will be sent without attachments."
-          );
-          // Clear progress on error too
+            `"${f.name}" is ${formatFileSize(f.size)}. Files must be ${MAX_FILE_SIZE_MB} MB or smaller.`
+          )
+        );
+        empty.forEach((f) => toast.error(`"${f.name}" is empty.`));
+
+        if (sendable.length > 0) {
+          try {
+            // Initialize progress state immediately to show pending files
+            const initialProgress = sendable.map(file => ({
+              file,
+              progress: 0,
+              status: 'pending' as const
+            }));
+            setUploadProgress(initialProgress);
+
+            uploadedFiles = await uploadFiles(sendable, (progress) => {
+              setUploadProgress([...progress]); // Create new array to trigger re-render
+            });
+            if (uploadedFiles.length > 0) {
+              toast.success(
+                `${uploadedFiles.length} file(s) uploaded successfully`
+              );
+            }
+            // Clear progress after completion
+            setTimeout(() => {
+              setUploadProgress([]);
+            }, 2000);
+          } catch (error) {
+            console.error("File upload failed:", error);
+            toast.error(
+              error instanceof Error ? error.message : "Failed to upload files."
+            );
+            // Clear progress on error too
+            setUploadProgress([]);
+            // Continue without files rather than failing completely
+          }
+        } else {
           setUploadProgress([]);
-          // Continue without files rather than failing completely
         }
       }
 
       // Prepare rich content object
       const richContent: any = {};
+
+      // Nothing sendable (e.g. every file was too large): stop here
+      // instead of posting an empty message.
+      if (!hasTextContent && uploadedFiles.length === 0) {
+        setEditorKey((prevKey) => prevKey + 1);
+        return;
+      }
 
       if (parsedContent && hasTextContent) {
         richContent.delta = parsedContent;

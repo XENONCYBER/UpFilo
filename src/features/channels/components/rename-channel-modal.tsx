@@ -100,14 +100,14 @@ export const RenameChannelModal = ({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="glass-surface border-white/20">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="text-foreground">Edit Channel</DialogTitle>
+          <DialogTitle>Edit channel</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Channel Name</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="name">Channel name</Label>
             <Input
               id="name"
               value={name}
@@ -115,39 +115,32 @@ export const RenameChannelModal = ({
               disabled={isPending}
               required
               minLength={1}
-              placeholder="Enter channel name..."
-              className="glass-input"
+              placeholder="Channel name"
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
             <Input
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={isPending}
-              placeholder="Enter channel description..."
-              className="glass-input"
+              placeholder="What is this channel about?"
             />
           </div>
 
-          <div className="flex justify-end space-x-3">
+          <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={handleClose}
               disabled={isPending}
-              className="glass-button"
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={isPending}
-              className="glass-button-primary"
-            >
-              {isPending ? "Updating..." : "Update Channel"}
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Saving" : "Save changes"}
             </Button>
           </div>
         </form>

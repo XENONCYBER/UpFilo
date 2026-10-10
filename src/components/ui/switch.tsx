@@ -40,11 +40,11 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
         />
         <div
           className={cn(
-            "relative rounded-full border transition-all duration-200 ease-in-out",
-            "bg-white/10 backdrop-blur-sm border-white/20",
-            "peer-checked:bg-blue-500 peer-checked:border-blue-500",
-            "peer-focus:ring-2 peer-focus:ring-blue-500/50 peer-focus:ring-offset-2 peer-focus:ring-offset-transparent",
-            "peer-disabled:opacity-50 peer-disabled:cursor-not-allowed",
+            "relative rounded-full border transition-colors duration-150 ease-in-out",
+            "border-line bg-wash",
+            "peer-checked:border-pine peer-checked:bg-pine",
+            "peer-focus-visible:ring-2 peer-focus-visible:ring-pine peer-focus-visible:ring-offset-2",
+            "peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
             size === "sm" && "h-4 w-7",
             size === "default" && "h-5 w-9",
             size === "lg" && "h-6 w-11"
@@ -52,8 +52,8 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
         >
           <div
             className={cn(
-              "absolute bg-white rounded-full shadow-lg transition-all duration-200 ease-in-out",
-              "border border-white/20",
+              "absolute rounded-full bg-paper shadow-card transition-transform duration-150 ease-in-out",
+              "border border-line",
               isChecked ? "translate-x-4" : "translate-x-0",
               size === "sm" && "h-3 w-3 top-0.5 left-0.5",
               size === "default" && "h-4 w-4 top-0.5 left-0.5",

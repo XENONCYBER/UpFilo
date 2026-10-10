@@ -33,14 +33,14 @@ export const LogoIcon = ({
           x2="100%"
           y2="100%"
         >
-          <stop offset="0%" style={{ stopColor: "#0969da", stopOpacity: 1 }} />
+          <stop offset="0%" style={{ stopColor: "#235C40", stopOpacity: 1 }} />
           <stop
             offset="100%"
-            style={{ stopColor: "#2da44e", stopOpacity: 1 }}
+            style={{ stopColor: "#235C40", stopOpacity: 1 }}
           />
         </linearGradient>
       </defs>
-      <g fill="url(#upfilo-gradient)">
+      <g fill="#235C40">
         <rect
           x="15"
           y="15"

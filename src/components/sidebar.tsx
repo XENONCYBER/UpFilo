@@ -46,20 +46,14 @@ export function Sidebar({
   const [channelsExpanded, setChannelsExpanded] = useState(true);
   const [dmsExpanded, setDmsExpanded] = useState(true);
 
-  // Get user session
   const { userName, clearUserName } = useUserSession();
   const router = useRouter();
   const { updatePresence } = useUpdateUserPresence();
 
-  // Handle logout
   const handleLogout = async () => {
     if (userName && workspaceId) {
       try {
-        await updatePresence({
-          userName,
-          workspaceId,
-          status: "offline",
-        });
+        await updatePresence({ userName, workspaceId, status: "offline" });
       } catch (error) {
         console.error("Failed to update presence on logout:", error);
       }
@@ -68,14 +62,9 @@ export function Sidebar({
     router.push("/");
   };
 
-  // Get active users
   const { data: activeUsers, isLoading: activeUsersLoading } =
-    useGetActiveUsersWithPresence({
-      workspaceId,
-      timeWindow: 5 * 60 * 1000,
-    });
+    useGetActiveUsersWithPresence({ workspaceId, timeWindow: 5 * 60 * 1000 });
 
-  // Get channels data
   const { data: channelsWithGroups } = useGetChannelsWithGroups({
     workspaceId,
   });
@@ -87,14 +76,6 @@ export function Sidebar({
     workspaceId,
     type: "user",
   });
-
-  const navItems = [
-    {
-      label: "Media Gallery",
-      icon: Image,
-      value: "mediaGallery",
-    },
-  ];
 
   const handleChannelSelect = (channel: any) => {
     onChannelSelect?.(channel._id || channel.id, channel.type);
@@ -136,9 +117,12 @@ export function Sidebar({
       description: channel.description || "",
     })) || [];
 
+  const matchesSearch = (name: string) =>
+    !searchQuery.trim() ||
+    name.toLowerCase().includes(searchQuery.trim().toLowerCase());
+
   return (
     <>
-      {/* Modals - always rendered regardless of sidebar visibility */}
       <CreateChannelGroupModal
         open={createGroupModalOpen}
         onOpenChange={setCreateGroupModalOpen}
@@ -152,68 +136,49 @@ export function Sidebar({
         workspaceId={workspaceId}
       />
 
-      {/* Sidebar content - only rendered when open */}
       {!isOpen ? null : (
         <aside
           className={cn(
-            "w-60 h-full flex flex-col bg-white/70 dark:bg-[#0d1117]/95 backdrop-blur-xl border-r border-slate-200/50 dark:border-[#30363d]",
+            "flex h-full w-60 flex-col border-r border-line bg-wash",
             className
           )}
         >
-          {/* Search */}
-          <div className="p-2.5">
-            <div
-              className="relative"
-              onClick={(e) => e.stopPropagation()}
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              <Search
-                aria-hidden="true"
-                className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-500 dark:text-[#9aa4ae] pointer-events-none z-10"
-              />
+          <div className="p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
               <Input
-                placeholder="Search"
+                placeholder="Search channels"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                className="pl-9 h-8 text-sm bg-slate-100/50 dark:bg-[#21262d] border-slate-200/50 dark:border-[#30363d] rounded-lg focus:ring-1 focus:ring-blue-500/30 dark:focus:ring-[#58a6ff]/30 placeholder:text-slate-400 dark:placeholder:text-[#8d96a0] text-slate-800 dark:text-[#e6edf3] z-0"
+                className="h-9 bg-paper pl-9 text-sm"
               />
             </div>
           </div>
 
-          {/* Navigation */}
-          <div className="flex-1 overflow-y-auto px-2 py-2 space-y-0.5 sidebar-scrollbar">
-            {/* Media Gallery */}
+          <div className="flex-1 overflow-y-auto px-2 pb-3 custom-scrollbar">
             <button
               onClick={() => onSectionChange("mediaGallery")}
               className={cn(
-                "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-sm transition-all",
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm",
                 activeSection === "mediaGallery"
-                  ? "bg-blue-500/10 dark:bg-[#58a6ff]/10 text-blue-600 dark:text-[#58a6ff] font-medium"
-                  : "text-slate-600 dark:text-[#8d96a0] hover:bg-slate-100 dark:hover:bg-[#21262d] hover:text-slate-800 dark:hover:text-[#e6edf3]"
+                  ? "bg-pine-soft font-medium text-ink"
+                  : "text-fog hover:bg-pine-soft/60 hover:text-ink"
               )}
             >
-              <Image className="h-4 w-4 flex-shrink-0" />
-              <span>Media Gallery</span>
+              <Image className="h-4 w-4 shrink-0" />
+              <span>Media gallery</span>
             </button>
 
-            {/* Channels Section */}
             <div className="pt-4">
-              <div className="w-full flex items-center justify-between px-2.5 py-1 group">
+              <div className="group flex w-full items-center justify-between px-2.5 py-1">
                 <button
                   onClick={() => setChannelsExpanded(!channelsExpanded)}
-                  className="flex items-center gap-1"
+                  className="flex items-center gap-1.5 text-[13px] font-medium text-fog"
                 >
-                  <span className="text-[10px] font-semibold text-slate-400 dark:text-[#8d96a0] uppercase tracking-wider">
-                    Channels
-                  </span>
+                  Channels
                   <ChevronDown
                     className={cn(
-                      "h-3 w-3 text-slate-400 dark:text-[#8d96a0] transition-transform",
+                      "h-3.5 w-3.5 transition-transform",
                       !channelsExpanded && "-rotate-90"
                     )}
                   />
@@ -223,28 +188,37 @@ export function Sidebar({
                     e.stopPropagation();
                     setCreateGroupModalOpen(true);
                   }}
-                  className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-slate-100 dark:hover:bg-[#21262d] text-slate-400 dark:text-[#8d96a0] hover:text-blue-500 dark:hover:text-[#58a6ff] transition-all"
-                  title="Add Channel"
+                  className="rounded-md p-1 text-fog opacity-0 hover:bg-paper hover:text-ink group-hover:opacity-100"
+                  title="Add channel"
+                  aria-label="Add channel"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
 
               {channelsExpanded && (
-                <div className="mt-0.5 space-y-px">
-                  {groupChannels.map((group) => (
-                    <ChannelGroup
-                      key={group.id}
-                      id={group.id}
-                      name={group.name}
-                      channels={group.channels}
-                      type={group.type}
-                      isExpanded={group.isExpanded}
-                      onChannelSelect={handleChannelSelect}
-                    />
-                  ))}
+                <div className="mt-1 space-y-px">
+                  {groupChannels
+                    .filter((g) => matchesSearch(g.name))
+                    .map((group) => (
+                      <ChannelGroup
+                        key={group.id}
+                        id={group.id}
+                        name={group.name}
+                        channels={group.channels.filter((c: any) =>
+                          matchesSearch(c.name)
+                        )}
+                        type={group.type}
+                        isExpanded={group.isExpanded}
+                        onChannelSelect={handleChannelSelect}
+                      />
+                    ))}
                   {ungroupedChannels
-                    .filter((channel) => channel.type === "group")
+                    .filter(
+                      (channel) =>
+                        channel.type === "group" &&
+                        matchesSearch(channel.name)
+                    )
                     .map((channel) => (
                       <ChannelItem
                         key={channel.id}
@@ -262,19 +236,16 @@ export function Sidebar({
               )}
             </div>
 
-            {/* Direct Messages Section */}
             <div className="pt-4">
-              <div className="w-full flex items-center justify-between px-2.5 py-1 group">
+              <div className="group flex w-full items-center justify-between px-2.5 py-1">
                 <button
                   onClick={() => setDmsExpanded(!dmsExpanded)}
-                  className="flex items-center gap-1"
+                  className="flex items-center gap-1.5 text-[13px] font-medium text-fog"
                 >
-                  <span className="text-[10px] font-semibold text-slate-400 dark:text-[#8d96a0] uppercase tracking-wider">
-                    User Channels
-                  </span>
+                  People
                   <ChevronDown
                     className={cn(
-                      "h-3 w-3 text-slate-400 dark:text-[#8d96a0] transition-transform",
+                      "h-3.5 w-3.5 transition-transform",
                       !dmsExpanded && "-rotate-90"
                     )}
                   />
@@ -284,28 +255,37 @@ export function Sidebar({
                     e.stopPropagation();
                     setCreateUserModalOpen(true);
                   }}
-                  className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-slate-100 dark:hover:bg-[#21262d] text-slate-400 dark:text-[#8d96a0] hover:text-indigo-500 dark:hover:text-[#a371f7] transition-all"
-                  title="Add Direct Message"
+                  className="rounded-md p-1 text-fog opacity-0 hover:bg-paper hover:text-ink group-hover:opacity-100"
+                  title="Add person"
+                  aria-label="Add person"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
 
               {dmsExpanded && (
-                <div className="mt-0.5 space-y-px">
-                  {userChannels.map((group) => (
-                    <ChannelGroup
-                      key={group.id}
-                      id={group.id}
-                      name={group.name}
-                      channels={group.channels}
-                      type={group.type}
-                      isExpanded={group.isExpanded}
-                      onChannelSelect={handleChannelSelect}
-                    />
-                  ))}
+                <div className="mt-1 space-y-px">
+                  {userChannels
+                    .filter((g) => matchesSearch(g.name))
+                    .map((group) => (
+                      <ChannelGroup
+                        key={group.id}
+                        id={group.id}
+                        name={group.name}
+                        channels={group.channels.filter((c: any) =>
+                          matchesSearch(c.name)
+                        )}
+                        type={group.type}
+                        isExpanded={group.isExpanded}
+                        onChannelSelect={handleChannelSelect}
+                      />
+                    ))}
                   {ungroupedChannels
-                    .filter((channel) => channel.type === "user")
+                    .filter(
+                      (channel) =>
+                        channel.type === "user" &&
+                        matchesSearch(channel.name)
+                    )
                     .map((channel) => (
                       <ChannelItem
                         key={channel.id}
@@ -323,23 +303,21 @@ export function Sidebar({
               )}
             </div>
 
-            {/* Active Users */}
             {!activeUsersLoading && activeUsers && activeUsers.length > 0 && (
               <div className="pt-4">
                 <div className="px-2.5 py-1">
-                  <span className="text-[10px] font-semibold text-slate-400 dark:text-[#8d96a0] uppercase tracking-wider">
-                    Online - {activeUsers.length}
+                  <span className="text-[13px] font-medium text-fog">
+                    Here now ({activeUsers.length})
                   </span>
                 </div>
-                <div className="mt-0.5">
+                <div className="mt-1">
                   <ActiveUsers users={activeUsers} />
                 </div>
               </div>
             )}
           </div>
 
-          {/* User Section */}
-          <div className="p-2 border-t border-slate-200/50 dark:border-[#30363d] bg-white/50 dark:bg-[#010409]/50">
+          <div className="border-t border-line bg-paper p-2">
             <WorkspaceUserSection
               userName={userName || "Guest"}
               isCollapsed={false}

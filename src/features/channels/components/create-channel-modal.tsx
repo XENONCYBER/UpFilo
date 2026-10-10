@@ -115,41 +115,40 @@ export const CreateChannelModal = ({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="glass-surface-elevated border-glass-border-light max-w-md">
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-lg font-semibold">
-            Create {channelType === "group" ? "Channel" : "User Channel"}
+          <DialogTitle>
+            Create {channelType === "group" ? "channel" : "person channel"}
           </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Channel Type Selection */}
-          <div className="space-y-3">
-            <Label className="text-sm font-medium">Channel Type</Label>
+          <div className="space-y-2">
+            <Label className="text-sm font-medium">Channel type</Label>
             {channelType === "group" ? (
               <RadioGroup
                 value={subType}
                 onValueChange={(value: string) => setSubType(value as any)}
-                className="space-y-2"
+                className="space-y-1"
               >
                 {subTypeOptions.map((option) => (
                   <div
                     key={option.value}
-                    className="flex items-start space-x-3"
+                    className="flex items-start space-x-3 rounded-[10px] border border-line px-3 py-2.5"
                   >
                     <RadioGroupItem
                       value={option.value}
                       id={option.value}
-                      className="mt-1"
+                      className="mt-0.5"
                     />
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       <Label
                         htmlFor={option.value}
-                        className="font-medium cursor-pointer"
+                        className="cursor-pointer font-medium"
                       >
                         {option.label}
                       </Label>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-[13px] text-fog">
                         {option.description}
                       </p>
                     </div>
@@ -157,14 +156,14 @@ export const CreateChannelModal = ({
                 ))}
               </RadioGroup>
             ) : (
-              <div className="glass-surface-secondary rounded-xl p-4 border border-white/10">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="font-medium text-foreground">
-                      Private Channel
+              <div className="rounded-[10px] border border-line bg-wash p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <Label className="font-medium">
+                      Private channel
                     </Label>
-                    <p className="text-xs text-muted-foreground max-w-xs">
-                      Make this channel private for direct conversations
+                    <p className="max-w-xs text-[13px] text-fog">
+                      Only the two of you can read it.
                     </p>
                   </div>
                   <Switch
@@ -177,10 +176,9 @@ export const CreateChannelModal = ({
             )}
           </div>
 
-          {/* Channel Name */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="channel-name" className="text-sm font-medium">
-              Channel Name
+              Channel name
             </Label>
             <Input
               id="channel-name"
@@ -188,37 +186,34 @@ export const CreateChannelModal = ({
               onChange={(e) => setName(e.target.value)}
               placeholder={
                 channelType === "group"
-                  ? "e.g. general, random, announcements"
-                  : "e.g. John Doe"
+                  ? "e.g. general"
+                  : "e.g. Mara"
               }
-              className="glass-input"
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] text-fog">
               {channelType === "group"
-                ? "Names must be lowercase, without spaces or periods, and can't be longer than 21 characters."
-                : "Enter the name of the person you want to message."}
+                ? "Lowercase, no spaces, under 21 characters."
+                : "The name of the person you want to message."}
             </p>
           </div>
 
-          {/* Description */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label
               htmlFor="channel-description"
               className="text-sm font-medium"
             >
-              Description (optional)
+              Description, optional
             </Label>
             <Textarea
               id="channel-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={`What's this ${channelType === "group" ? "channel" : "conversation"} about?`}
-              className="glass-input min-h-[80px] resize-none"
+              placeholder={`What is this ${channelType === "group" ? "channel" : "conversation"} for?`}
+              className="min-h-[80px] resize-none"
             />
           </div>
 
-          {/* Actions */}
-          <div className="flex justify-end space-x-2 pt-4">
+          <div className="flex justify-end gap-2 pt-1">
             <Button
               type="button"
               variant="ghost"
@@ -228,7 +223,7 @@ export const CreateChannelModal = ({
               Cancel
             </Button>
             <Button type="submit" disabled={isPending || !name.trim()}>
-              {isPending ? "Creating..." : "Create Channel"}
+              {isPending ? "Creating" : "Create channel"}
             </Button>
           </div>
         </form>

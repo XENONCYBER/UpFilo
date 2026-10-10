@@ -38,19 +38,22 @@ registerMentionModule();
 // Helper function to get file type icon
 const getFileTypeIcon = (type: string, fileName: string) => {
   const extension = fileName.split(".").pop()?.toLowerCase();
+  const iconClass = "size-5 text-fog";
 
   if (type.startsWith("video/")) {
-    return <Video className="size-6 text-white" />;
+    return <Video className={iconClass} />;
   } else if (type.startsWith("audio/")) {
-    return <Music className="size-6 text-white" />;
+    return <Music className={iconClass} />;
+  } else if (type.startsWith("image/")) {
+    return <ImageIcon className={iconClass} />;
   } else if (type === "application/pdf" || extension === "pdf") {
-    return <FileText className="size-6 text-white" />;
+    return <FileText className={iconClass} />;
   } else if (["doc", "docx"].includes(extension || "")) {
-    return <FileText className="size-6 text-white" />;
+    return <FileText className={iconClass} />;
   } else if (["txt", "rtf"].includes(extension || "")) {
-    return <FileText className="size-6 text-white" />;
+    return <FileText className={iconClass} />;
   } else if (["zip", "rar", "7z", "tar", "gz"].includes(extension || "")) {
-    return <Archive className="size-6 text-white" />;
+    return <Archive className={iconClass} />;
   } else if (
     [
       "js",
@@ -67,48 +70,15 @@ const getFileTypeIcon = (type: string, fileName: string) => {
       "c",
     ].includes(extension || "")
   ) {
-    return <Code className="size-6 text-white" />;
+    return <Code className={iconClass} />;
   } else {
-    return <FileIcon className="size-6 text-white" />;
+    return <FileIcon className={iconClass} />;
   }
 };
 
-// Helper function to get file type background color
+// File type badge — soft wash surface, no colored fills
 const getFileTypeStyles = (type: string, fileName: string) => {
-  const extension = fileName.split(".").pop()?.toLowerCase();
-
-  if (type.startsWith("video/")) {
-    return { bgColor: "bg-gradient-to-br from-purple-500 to-purple-600" };
-  } else if (type.startsWith("audio/")) {
-    return { bgColor: "bg-gradient-to-br from-pink-500 to-pink-600" };
-  } else if (type === "application/pdf" || extension === "pdf") {
-    return { bgColor: "bg-gradient-to-br from-red-500 to-red-600" };
-  } else if (["doc", "docx"].includes(extension || "")) {
-    return { bgColor: "bg-gradient-to-br from-blue-500 to-blue-600" };
-  } else if (["txt", "rtf"].includes(extension || "")) {
-    return { bgColor: "bg-gradient-to-br from-gray-500 to-gray-600" };
-  } else if (["zip", "rar", "7z", "tar", "gz"].includes(extension || "")) {
-    return { bgColor: "bg-gradient-to-br from-yellow-500 to-yellow-600" };
-  } else if (
-    [
-      "js",
-      "ts",
-      "jsx",
-      "tsx",
-      "html",
-      "css",
-      "json",
-      "xml",
-      "py",
-      "java",
-      "cpp",
-      "c",
-    ].includes(extension || "")
-  ) {
-    return { bgColor: "bg-gradient-to-br from-green-500 to-green-600" };
-  } else {
-    return { bgColor: "bg-gradient-to-br from-slate-500 to-slate-600" };
-  }
+  return { bgColor: "bg-wash border-b border-line" };
 };
 
 type EditorValue = {
@@ -415,9 +385,9 @@ const Editor = ({
       >
         {isDragging && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-neomorphic-bg/80 backdrop-blur-sm pointer-events-none rounded-xl">
-            <div className="flex flex-col items-center gap-3 text-electric-blue p-6 rounded-xl border-2 border-dashed border-electric-blue/50 bg-electric-blue/5">
-              <div className="p-3 bg-electric-blue/10 rounded-full animate-bounce">
-                <ImageIcon className="size-8" />
+            <div className="flex flex-col items-center gap-3 text-ink p-6 rounded-xl border-2 border-dashed border-line bg-wash">
+              <div className="p-3 bg-accent-soft rounded-xl">
+                <ImageIcon className="size-8 text-fog" />
               </div>
               <p className="font-semibold text-sm">
                 Drop files to attach to message
@@ -427,7 +397,7 @@ const Editor = ({
         )}
         <div ref={containerRef} className="h-full ql-custom min-h-[60px]" />
         {images.length > 0 && (
-          <div className="p-2 bg-neomorphic-surface/30 border-t border-neomorphic-border/30">
+          <div className="p-2 bg-wash border-t border-line">
             <div className="flex flex-wrap gap-2">
               {images.map((file, index) => {
                 const fileProgress = getFileProgress(file);
@@ -459,7 +429,7 @@ const Editor = ({
                             )}
                           >
                             {/* File size label - top right corner */}
-                            <div className="absolute top-1 right-1 bg-black/60 text-white text-[8px] font-semibold px-1.5 py-0.5 rounded-full text-center leading-none backdrop-blur-sm">
+                            <div className="absolute top-1 right-1 bg-paper/85 text-[8px] font-medium px-1.5 py-0.5 rounded-full text-center leading-none text-ink border border-line">
                               {(file.size / 1024 / 1024).toFixed(1)}MB
                             </div>
 
@@ -469,7 +439,7 @@ const Editor = ({
                             </div>
 
                             {/* File extension only - no overlap */}
-                            <div className="text-[10px] font-bold text-white text-center leading-none uppercase tracking-wider">
+                            <div className="text-[10px] font-semibold text-ink text-center leading-none">
                               {file.name.split(".").pop()}
                             </div>
                           </div>
@@ -484,7 +454,7 @@ const Editor = ({
                               prev.filter((_, i) => i !== index)
                             );
                           }}
-                          className="rounded-full bg-coral-red/10 text-coral-red hover:bg-coral-red hover:text-white p-2 transition-all duration-200"
+                          className="rounded-md p-2 text-fog hover:bg-wash hover:text-destructive transition-all duration-200"
                           title="Remove file"
                         >
                           <XIcon className="size-5" />
@@ -506,14 +476,14 @@ const Editor = ({
 
                       {/* Completed Indicator */}
                       {isCompleted && (
-                        <div className="absolute top-1 left-1 bg-soft-green text-white rounded-full p-0.5 shadow-md z-20">
+                        <div className="absolute top-1 left-1 bg-paper text-pine rounded-full p-0.5 border border-line z-20">
                           <Check className="w-3 h-3" />
                         </div>
                       )}
 
                       {/* Error Indicator */}
                       {isError && (
-                        <div className="absolute top-1 left-1 bg-coral-red text-white rounded-full p-0.5 shadow-md z-20">
+                        <div className="absolute top-1 left-1 bg-paper text-destructive rounded-full p-0.5 border border-line shadow-card z-20">
                           <XIcon className="w-3 h-3" />
                         </div>
                       )}
@@ -590,7 +560,7 @@ const Editor = ({
             className={cn(
               "p-1.5 rounded-md transition-colors",
               showLinkInput
-                ? "bg-electric-blue/20 text-electric-blue"
+                ? "bg-accent/20 text-ink"
                 : "hover:bg-neomorphic-surface/60 hover:text-electric-blue text-neomorphic-text-secondary"
             )}
             title="Add link (select text first)"
@@ -624,7 +594,7 @@ const Editor = ({
                     images,
                   });
                 }}
-                className="px-4 py-1.5 text-sm font-medium bg-electric-blue text-white rounded-lg hover:bg-electric-blue/90 transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-1.5 text-sm font-medium bg-accent text-accent-ink rounded-lg hover:bg-accent-deep transition-colors"
               >
                 Save
               </button>
@@ -643,7 +613,7 @@ const Editor = ({
                 "ml-auto p-2 rounded-lg transition-all duration-200 min-w-[36px] min-h-[36px] flex items-center justify-center",
                 isEmpty || disabled
                   ? "bg-neomorphic-surface/50 text-neomorphic-text-secondary/40 cursor-not-allowed"
-                  : "bg-electric-blue text-white hover:bg-electric-blue/90"
+                  : "bg-accent text-accent-ink hover:bg-accent-deep"
               )}
               title={
                 isEmpty ? "Type a message to send" : "Send message (Enter)"

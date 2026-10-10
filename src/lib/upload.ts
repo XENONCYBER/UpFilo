@@ -83,9 +83,11 @@ export const uploadFiles = async (
               url: result.url,
             });
           } else {
+            const body = (xhr.response ?? {}) as { error?: string; details?: string };
             const errorMessage =
-              (xhr.response && (xhr.response.error as string)) ||
-              `Failed to upload ${file.name}`;
+              body.error && body.details && body.details !== body.error
+                ? `${body.error}: ${body.details}`
+                : body.error || body.details || `Failed to upload ${file.name}`;
             uploadProgress[index].status = 'error';
             uploadProgress[index].error = errorMessage;
             onProgress?.(uploadProgress);
@@ -197,34 +199,20 @@ export const isTextFile = (type: string, name?: string): boolean => {
   return false;
 };
 
-export const validateFileSize = (file: File, maxSizeMB = 100): boolean => {
+export const MAX_FILE_SIZE_MB = 100;
+export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+export const validateFileSize = (file: File, maxSizeMB = MAX_FILE_SIZE_MB): boolean => {
   const maxSizeBytes = maxSizeMB * 1024 * 1024;
   return file.size <= maxSizeBytes;
 };
 
+// All file types are allowed. An explicit allowlist can still be passed
+// for special cases, but by default nothing is rejected by type —
+// browsers often report an empty or unusual MIME type for formats like
+// .mkv, .mov, .heic or .psd, and rejecting those breaks uploads.
 export const validateFileType = (file: File, allowedTypes?: string[]): boolean => {
-  const defaultAllowedTypes = [
-    'image/jpeg',
-    'image/png',
-    'image/gif',
-    'image/webp',
-    'video/mp4',
-    'video/webm',
-    'audio/mpeg',
-    'audio/wav',
-    'application/pdf',
-    'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.ms-excel',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'text/plain',
-    'text/csv',
-    'text/markdown',
-    'application/json',
-    'application/xml',
-    'text/xml',
-  ];
-
-  const typesToCheck = allowedTypes || defaultAllowedTypes;
-  return typesToCheck.includes(file.type);
+  if (!allowedTypes) return true;
+  if (!file.type) return true;
+  return allowedTypes.includes(file.type);
 };

@@ -85,7 +85,7 @@ export function SearchModal({
       regex.test(part) ? (
         <mark
           key={index}
-          className="bg-electric-blue/30 text-electric-blue font-medium rounded px-1"
+          className="rounded bg-pine-soft px-1 font-medium text-ink"
         >
           {part}
         </mark>
@@ -99,24 +99,24 @@ export function SearchModal({
   const getFileIcon = (type: string) => {
     if (type.startsWith("image/")) {
       return (
-        <div className="w-8 h-8 bg-green-500 dark:bg-[#3fb950] rounded flex items-center justify-center text-white text-xs font-bold">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pine-soft text-[11px] font-bold text-ink">
           IMG
         </div>
       );
     } else if (type.startsWith("video/")) {
       return (
-        <div className="w-8 h-8 bg-purple-500 dark:bg-[#a371f7] rounded flex items-center justify-center text-white text-xs font-bold">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pine-soft text-[11px] font-bold text-ink">
           VID
         </div>
       );
     } else if (type.startsWith("audio/")) {
       return (
-        <div className="w-8 h-8 bg-pink-500 dark:bg-[#db61a2] rounded flex items-center justify-center text-white text-xs font-bold">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pine-soft text-[11px] font-bold text-ink">
           AUD
         </div>
       );
     } else {
-      return <File className="w-8 h-8 text-blue-500 dark:text-[#58a6ff]" />;
+      return <File className="h-8 w-8 text-fog" />;
     }
   };
 
@@ -125,17 +125,17 @@ export function SearchModal({
   console.log("SearchModal rendering, isOpen:", isOpen);
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-start justify-center pt-20 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 pt-20">
       <div
         className={cn(
-          "w-full max-w-2xl mx-4 bg-neomorphic-bg/95 backdrop-blur-xl border border-neomorphic-border/50 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 slide-in-from-bottom-4 duration-300",
+          "mx-4 w-full max-w-2xl overflow-hidden rounded-[14px] border border-line bg-paper shadow-pop",
           className
         )}
       >
         {/* Header */}
-        <div className="p-4 border-b border-neomorphic-border/50">
-          <div className="flex items-center gap-3 bg-neomorphic-surface/50 rounded-xl px-3 py-2 border border-neomorphic-border/30 focus-within:border-electric-blue/50 focus-within:ring-2 focus-within:ring-electric-blue/10 transition-all duration-300">
-            <Search className="h-5 w-5 text-slate-500 dark:text-[#8d96a0] stroke-current flex-shrink-0" />
+        <div className="border-b border-line p-4">
+          <div className="flex items-center gap-3 rounded-[10px] border border-line bg-wash px-3 py-2 focus-within:border-pine">
+            <Search className="h-5 w-5 flex-shrink-0 text-fog" />
             <input
               placeholder="Search messages and files..."
               value={searchQuery}
@@ -153,14 +153,14 @@ export function SearchModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-neomorphic-border/50 px-4 pt-2 gap-4">
+        <div className="flex gap-1 border-b border-line px-3 pt-2">
           <button
             onClick={() => setActiveTab("messages")}
             className={cn(
-              "px-4 py-3 text-sm font-medium transition-all duration-200 flex items-center justify-center gap-2 border-b-2 rounded-t-lg",
+              "flex items-center justify-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium",
               activeTab === "messages"
-                ? "text-electric-blue border-electric-blue bg-electric-blue/5"
-                : "text-neomorphic-text-secondary border-transparent hover:text-neomorphic-text hover:bg-neomorphic-surface/50"
+                ? "border-pine bg-pine-soft text-ink"
+                : "border-transparent text-fog hover:bg-wash hover:text-ink"
             )}
           >
             <MessageSquare className="h-4 w-4" />
@@ -169,10 +169,10 @@ export function SearchModal({
           <button
             onClick={() => setActiveTab("files")}
             className={cn(
-              "px-4 py-3 text-sm font-medium transition-all duration-200 flex items-center justify-center gap-2 border-b-2 rounded-t-lg",
+              "flex items-center justify-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium",
               activeTab === "files"
-                ? "text-electric-blue border-electric-blue bg-electric-blue/5"
-                : "text-neomorphic-text-secondary border-transparent hover:text-neomorphic-text hover:bg-neomorphic-surface/50"
+                ? "border-pine bg-pine-soft text-ink"
+                : "border-transparent text-fog hover:bg-wash hover:text-ink"
             )}
           >
             <File className="h-4 w-4" />
@@ -208,11 +208,11 @@ export function SearchModal({
                         onClick={() =>
                           onMessageSelect?.(message._id, message.channelId)
                         }
-                        className="p-3 hover:bg-neomorphic-surface rounded-lg cursor-pointer transition-colors group"
+                        className="p-3 hover:bg-wash rounded-lg cursor-pointer transition-colors group"
                       >
                         <div className="flex items-start gap-3">
                           <div
-                            className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
                             style={{
                               backgroundColor: getUserColor(message.userName),
                             }}
@@ -271,7 +271,7 @@ export function SearchModal({
                       <div
                         key={file.id}
                         onClick={() => onFileSelect?.(file.url)}
-                        className="p-3 hover:bg-neomorphic-surface rounded-lg cursor-pointer transition-colors group"
+                        className="p-3 hover:bg-wash rounded-lg cursor-pointer transition-colors group"
                       >
                         <div className="flex items-center gap-3">
                           {getFileIcon(file.type)}

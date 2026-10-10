@@ -12,148 +12,96 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { LogoIcon } from "@/components/logo";
+import { LogoIcon } from "./logo";
 
 interface NameInputDialogProps {
   isOpen: boolean;
+  onClose?: () => void;
   onNameSubmit: (name: string) => void;
-  onClose: () => void;
   title?: string;
+  description?: string;
   placeholder?: string;
+  buttonText?: string;
   workspaceName?: string;
   defaultValue?: string;
-  buttonText?: string;
-  description?: string;
 }
 
 export function NameInputDialog({
   isOpen,
-  onNameSubmit,
   onClose,
-  title = "Welcome to UpFilo!",
-  placeholder = "Enter your name to start chatting",
+  onNameSubmit,
+  title = "Choose a display name",
+  description,
+  placeholder = "Your name",
+  buttonText,
   workspaceName,
   defaultValue = "",
-  buttonText,
-  description,
 }: NameInputDialogProps) {
   const [name, setName] = useState(defaultValue);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Update name when defaultValue or isOpen changes
   useEffect(() => {
-    if (isOpen) {
-      setName(defaultValue);
-      setIsLoading(false); // Reset loading state when dialog opens
-    }
-  }, [defaultValue, isOpen]);
+    if (isOpen) setName(defaultValue);
+  }, [isOpen, defaultValue]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-
-    onNameSubmit(name.trim());
-    // Don't clear the name here - let the parent component handle it
+    setIsLoading(true);
+    try {
+      await onNameSubmit(name.trim());
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-md mx-auto relative bg-neomorphic-bg/95 backdrop-blur-xl border border-neomorphic-border/50 shadow-2xl rounded-3xl p-8">
-        {/* Neomorphic decorative elements */}
-        <div className="absolute top-6 right-6 w-3 h-3 bg-neomorphic-surface rounded-full shadow-neomorphic-inset opacity-60" />
-        <div className="absolute bottom-8 left-8 w-2 h-2 bg-neomorphic-surface rounded-full shadow-neomorphic-inset opacity-40" />
-        <div className="absolute top-12 left-12 w-1.5 h-1.5 bg-neomorphic-surface rounded-full shadow-neomorphic-inset opacity-50" />
-
-        {/* Main content */}
-        <div className="relative">
-          <DialogHeader className="space-y-4 text-center">
-            {/* Neomorphic icon container with Logo */}
-            <div className="mx-auto w-20 h-20 bg-neomorphic-surface rounded-3xl shadow-neomorphic-inset flex items-center justify-center mb-6 relative">
-              <div className="w-14 h-14 bg-neomorphic-surface rounded-2xl shadow-neomorphic flex items-center justify-center">
-                <LogoIcon size={36} />
-              </div>
-              {/* Small neomorphic accent */}
-              <div className="absolute -top-1 -right-1 w-4 h-4 bg-electric-blue rounded-full shadow-sm opacity-80" />
-            </div>
-
-            <DialogTitle className="heading-md text-2xl text-neomorphic-text">
-              {workspaceName ? `Welcome to ${workspaceName}!` : title}
+      <DialogContent
+        className="mx-auto max-w-[400px] p-6"
+        dismissible={false}
+      >
+        <div className="flex items-center gap-3">
+          <LogoIcon size={30} />
+          <div>
+            <DialogTitle>
+              {workspaceName ? `Join ${workspaceName}` : title}
             </DialogTitle>
-            <DialogDescription className="subtitle-md text-base leading-relaxed px-2">
+            <DialogDescription>
               {description ||
                 (workspaceName
-                  ? `Enter your name to join ${workspaceName} and start collaborating with your team`
-                  : placeholder)}
+                  ? "Pick the name your team will see next to your messages."
+                  : "Pick the name your team will see next to your messages.")}
             </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSubmit} className="space-y-6 mt-8">
-            <div className="space-y-4">
-              <Label
-                htmlFor="name-input"
-                className="text-neomorphic-text font-semibold text-sm tracking-wide"
-              >
-                Display Name
-              </Label>
-              <div className="relative">
-                <Input
-                  id="name-input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter your display name..."
-                  className="input-neomorphic h-14 text-base text-neomorphic-text placeholder:text-neomorphic-text-secondary/60 focus:shadow-neomorphic-inset focus:border focus:border-electric-blue/40 rounded-2xl border-0 bg-neomorphic-surface/50"
-                  disabled={isLoading}
-                />
-                {/* Neomorphic focus indicator */}
-                {name.trim() && (
-                  <div className="absolute right-4 top-1/2 transform -translate-y-1/2 w-3 h-3 bg-electric-blue rounded-full shadow-sm animate-pulse" />
-                )}
-              </div>
-            </div>
-
-            <DialogFooter className="flex gap-4 pt-6">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                className="flex-1 h-12 rounded-2xl text-neomorphic-text font-medium border border-neomorphic-border/50 hover:bg-neomorphic-surface transition-all duration-200"
-                disabled={isLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 h-12 rounded-2xl text-white font-semibold border-0 bg-gradient-to-r from-electric-blue to-electric-purple shadow-lg shadow-electric-blue/30 hover:shadow-electric-blue/50 hover:scale-[1.02] transition-all duration-200 disabled:opacity-50 disabled:hover:scale-100"
-                disabled={isLoading || !name.trim()}
-              >
-                {isLoading ? (
-                  <div className="flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                    Processing...
-                  </div>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    {buttonText ||
-                      (workspaceName ? "Join Workspace" : "Continue")}
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M13 7l5 5m0 0l-5 5m5-5H6"
-                      />
-                    </svg>
-                  </span>
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
+          </div>
         </div>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="name-input">Display name</Label>
+            <Input
+              id="name-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Mara"
+              className="h-11"
+              disabled={isLoading}
+            />
+            <p className="text-[13px] text-fog">
+              You can change this later by leaving the workspace.
+            </p>
+          </div>
+
+          <DialogFooter className="mt-6">
+            <Button
+              type="submit"
+              disabled={isLoading || !name.trim()}
+              className="h-11 w-full"
+            >
+              {isLoading ? "Joining" : buttonText || "Continue"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

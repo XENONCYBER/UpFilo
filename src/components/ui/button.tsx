@@ -4,21 +4,21 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "btn-primary text-primary-foreground shadow hover:shadow-lg",
+        default: "bg-pine text-pine-ink hover:bg-pine-deep",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
-          "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+          "border border-line bg-paper hover:bg-wash hover:text-ink text-ink",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
-        glass: "btn-glass text-foreground shadow-md hover:shadow-lg",
-        neomorphic: "btn-neomorphic text-foreground shadow-neomorphic hover:shadow-neomorphic-pressed",
+          "bg-wash text-ink hover:bg-pine-soft",
+        ghost: "hover:bg-wash hover:text-ink text-fog",
+        link: "text-pine underline-offset-4 hover:underline",
+        glass: "border border-line bg-paper text-ink hover:bg-wash",
+        neomorphic: "border border-line bg-paper text-ink hover:bg-wash",
       },
       size: {
         default: "h-9 px-4 py-2",

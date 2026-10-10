@@ -78,42 +78,31 @@ export const CreateChannelGroupModal = ({
   };
 
   const Icon = type === "group" ? Layers : Users;
-  const iconColor =
-    type === "group"
-      ? "from-electric-blue to-electric-purple"
-      : "from-electric-purple to-coral-red";
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="card-glass border-neomorphic-border/50 backdrop-blur-xl shadow-2xl max-w-md">
-        <DialogHeader className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div
-              className={`neomorphic-raised w-12 h-12 rounded-xl flex items-center justify-center bg-gradient-to-br ${iconColor} shadow-lg`}
-            >
-              <Icon className="w-6 h-6 text-white drop-shadow-sm" />
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-pine-soft">
+              <Icon className="h-5 w-5 text-ink" />
             </div>
             <div className="flex-1">
-              <DialogTitle className="text-xl font-bold text-neomorphic-text">
-                Create {type === "group" ? "Group" : "User"} Folder
+              <DialogTitle>
+                Create {type === "group" ? "group" : "person"} folder
               </DialogTitle>
-              <DialogDescription className="text-neomorphic-text-secondary text-sm mt-1">
-                Organize your{" "}
-                {type === "group" ? "group channels" : "user channels"} into
-                folders
+              <DialogDescription>
+                {type === "group"
+                  ? "Group related channels together."
+                  : "Keep personal channels behind a password."}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          <div className="space-y-3">
-            <Label
-              htmlFor="name"
-              className="text-sm font-semibold text-neomorphic-text"
-            >
-              Folder Name
-            </Label>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="name">Folder name</Label>
             <Input
               id="name"
               value={name}
@@ -122,19 +111,14 @@ export const CreateChannelGroupModal = ({
               required
               minLength={1}
               maxLength={50}
-              placeholder={`Enter ${type === "group" ? "group" : "user"} folder name...`}
-              className="input-glass h-11 text-base border-neomorphic-border/50 focus:border-electric-blue/50 focus:ring-2 focus:ring-electric-blue/20 transition-all"
+              placeholder={`e.g. ${type === "group" ? "projects" : "teammates"}`}
+              className="h-11"
             />
           </div>
 
           {type === "user" && (
-            <div className="space-y-3">
-              <Label
-                htmlFor="user-folder-password"
-                className="text-sm font-semibold text-neomorphic-text"
-              >
-                Folder Password
-              </Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="user-folder-password">Folder password</Label>
               <Input
                 id="user-folder-password"
                 type="password"
@@ -143,36 +127,28 @@ export const CreateChannelGroupModal = ({
                 disabled={isPending}
                 required
                 minLength={1}
-                placeholder="Enter user folder password..."
-                className="input-glass h-11 text-base border-neomorphic-border/50 focus:border-electric-purple/50 focus:ring-2 focus:ring-electric-purple/20 transition-all"
+                placeholder="Required to open this folder"
+                className="h-11"
               />
             </div>
           )}
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-neomorphic-border/30">
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button
               type="button"
               variant="ghost"
               onClick={handleClose}
               disabled={isPending}
-              className="btn-glass hover:bg-neomorphic-surface/60"
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={isPending}
-              className="btn-primary shadow-lg hover:shadow-xl transition-all"
-            >
+            <Button type="submit" disabled={isPending}>
               {isPending ? (
-                <span className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Creating...
-                </span>
+                "Creating"
               ) : (
                 <span className="flex items-center gap-2">
-                  <Folder className="w-4 h-4" />
-                  Create Folder
+                  <Folder className="h-4 w-4" />
+                  Create folder
                 </span>
               )}
             </Button>
