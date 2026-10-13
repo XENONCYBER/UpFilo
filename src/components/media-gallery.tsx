@@ -95,7 +95,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
 
   if (isLoadingMedia) {
     return (
-      <div className={cn("flex h-full flex-col bg-paper p-6 text-ink", className)}>
+      <div className={cn("flex h-full min-h-0 flex-col bg-paper p-3 text-ink sm:p-6", className)}>
         <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[...Array(6)].map((_, i) => (
             <div key={i} className="h-48 animate-pulse rounded-[12px] bg-wash" />
@@ -106,7 +106,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
   }
 
   return (
-    <div className={cn("flex h-full flex-col bg-paper p-6 text-ink", className)}>
+    <div className={cn("flex h-full min-h-0 flex-col bg-paper p-3 text-ink sm:p-6", className)}>
       <div className="mb-5 flex-shrink-0 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -151,7 +151,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex min-w-0 flex-col gap-3 lg:flex-row">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
             <input
@@ -162,7 +162,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
             />
           </div>
 
-          <div className="flex gap-1 overflow-x-auto rounded-[10px] border border-line bg-wash p-1 custom-scrollbar">
+          <div className="flex min-w-0 gap-1 overflow-x-auto rounded-[10px] border border-line bg-wash p-1 custom-scrollbar">
             {[
               { id: "all", label: "All", count: mediaStats?.total },
               { id: "images", label: "Images", count: mediaStats?.images },

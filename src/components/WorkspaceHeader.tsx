@@ -29,7 +29,7 @@ export function WorkspaceHeader({
         className
       )}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <button
           className="rounded-lg p-2 text-fog hover:bg-wash hover:text-ink md:hidden"
           onClick={onMenuToggle}
@@ -49,9 +49,9 @@ export function WorkspaceHeader({
             <PanelLeftClose className="h-5 w-5" />
           )}
         </button>
-        <div className="flex items-center gap-2 px-1">
+        <div className="flex min-w-0 items-center gap-2 px-1">
           <LogoIcon size={22} />
-          <span className="font-display text-[15px] font-semibold tracking-tight">
+          <span className="truncate font-display text-[15px] font-semibold tracking-tight">
             {workspaceName}
           </span>
         </div>

@@ -193,7 +193,7 @@ export function DialogContent({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4"
       style={{ zIndex: 9999 }}
       onTouchStart={(e) => e.stopPropagation()}
       onTouchEnd={(e) => e.stopPropagation()}
@@ -212,9 +212,9 @@ export function DialogContent({
       <div
         ref={contentRef}
         className={cn(
-          "relative z-[10000] w-full max-w-lg max-h-[85vh] overflow-y-auto",
+          "relative z-[10000] my-auto max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-lg overflow-y-auto sm:max-h-[85vh]",
           "bg-paper border border-line",
-          "rounded-[14px] p-6",
+          "rounded-[14px] p-4 sm:p-6",
           "shadow-pop",
           className
         )}

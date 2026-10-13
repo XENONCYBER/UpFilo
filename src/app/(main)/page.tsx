@@ -190,7 +190,7 @@ export default function LandingPage() {
                 Find a workspace
               </Button>
             </div>
-            <dl className="mt-8 flex gap-8 border-t border-line pt-5">
+            <dl className="mt-8 flex flex-wrap gap-x-6 gap-y-4 border-t border-line pt-5 sm:gap-8">
               <div>
                 <dt className="text-sm text-fog">Setup time</dt>
                 <dd className="mt-0.5 text-lg font-semibold">Under a minute</dd>
@@ -276,7 +276,7 @@ export default function LandingPage() {
 
           <div className="mt-4">
             {workspaces === undefined && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {[...Array(3)].map((_, i) => (
                   <div
                     key={i}
@@ -297,7 +297,7 @@ export default function LandingPage() {
               </div>
             )}
             {workspaces && workspaces.length > 0 && (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {workspaces.map(
                   (w: {
                     _id: Id<"workspaces">;

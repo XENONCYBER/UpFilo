@@ -37,8 +37,8 @@ export function ChannelDetails({
   }, [onClose]);
 
   return (
-    <div className="absolute bottom-0 right-0 top-0 z-30 flex w-80 max-w-[85%] flex-col border-l border-line bg-paper shadow-pop">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+    <div className="fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col border-l border-line bg-paper shadow-pop md:absolute md:inset-y-0 md:left-auto md:right-0 md:w-80 md:max-w-[85%]">
+      <div className="sticky top-0 z-10 flex min-h-12 shrink-0 items-center justify-between border-b border-line bg-paper px-4 py-3">
         <h3 className="font-display text-base font-semibold tracking-tight">
           Channel details
         </h3>

@@ -125,10 +125,10 @@ export function SearchModal({
   console.log("SearchModal rendering, isOpen:", isOpen);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 pt-20">
+    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/45 px-3 pb-4 pt-[max(4.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-20">
       <div
         className={cn(
-          "mx-4 w-full max-w-2xl overflow-hidden rounded-[14px] border border-line bg-paper shadow-pop",
+          "flex max-h-[calc(100dvh-5.5rem-env(safe-area-inset-top))] w-full max-w-2xl flex-col overflow-hidden rounded-[14px] border border-line bg-paper shadow-pop sm:max-h-[min(85vh,42rem)]",
           className
         )}
       >
@@ -181,7 +181,7 @@ export function SearchModal({
         </div>
 
         {/* Content */}
-        <div className="h-96">
+        <div className="min-h-0 flex-1">
           <ScrollArea className="h-full">
             {activeTab === "messages" ? (
               <div className="p-2">

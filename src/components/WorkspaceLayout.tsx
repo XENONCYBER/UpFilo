@@ -410,7 +410,7 @@ export function WorkspaceLayout({
   return (
     <div
       className={cn(
-        "flex h-screen flex-col overflow-hidden bg-paper text-ink",
+        "flex h-screen h-[100dvh] flex-col overflow-hidden bg-paper text-ink",
         className
       )}
     >
@@ -475,7 +475,7 @@ export function WorkspaceLayout({
                   ? "translate-x-0"
                   : "-translate-x-full md:translate-x-0 md:hidden",
                 isMobile
-                  ? "fixed inset-y-0 left-0 z-40 w-60 top-14 h-[calc(100vh-3.5rem)]"
+                  ? "fixed left-0 top-14 bottom-0 z-40 h-auto w-[min(18rem,calc(100vw-3rem))]"
                   : "relative h-full"
               )}
             />

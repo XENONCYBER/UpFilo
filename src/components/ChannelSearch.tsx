@@ -90,7 +90,7 @@ export function ChannelSearch({
   return (
     <div
       className={cn(
-        "absolute left-0 right-0 top-full z-30 mx-4 mt-1 overflow-hidden rounded-[12px] border border-line bg-paper shadow-pop",
+        "absolute left-2 right-2 top-full z-30 mt-1 max-h-[calc(100dvh-8rem)] overflow-hidden rounded-[12px] border border-line bg-paper shadow-pop sm:left-4 sm:right-4",
         className
       )}
     >
@@ -123,8 +123,8 @@ export function ChannelSearch({
         </div>
       </div>
 
-      <div className="max-h-[400px] overflow-hidden">
-        <ScrollArea className="h-full max-h-[400px]">
+      <div className="overflow-hidden">
+        <ScrollArea className="max-h-[calc(100dvh-12rem)] sm:max-h-[400px]">
           <div className="p-2">
             {!searchQuery.trim() ? (
               <div className="flex flex-col items-center py-10 text-center">
