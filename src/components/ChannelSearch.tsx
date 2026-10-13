@@ -69,7 +69,7 @@ export function ChannelSearch({
     const parts = text.split(regex);
     return parts.map((part, index) =>
       regex.test(part) ? (
-        <mark key={index} className="rounded bg-pine-soft px-0.5 font-medium text-ink">
+        <mark key={index} className="rounded bg-brand-soft px-0.5 font-medium text-ink">
           {part}
         </mark>
       ) : (
@@ -95,7 +95,7 @@ export function ChannelSearch({
       )}
     >
       <div className="border-b border-line p-3">
-        <div className="flex items-center gap-2.5 rounded-[10px] border border-line bg-wash px-3 py-2.5 focus-within:border-pine">
+        <div className="flex items-center gap-2.5 rounded-[10px] border border-line bg-wash px-3 py-2.5 focus-within:border-brand">
           <Search className="h-4 w-4 shrink-0 text-fog" />
           <input
             placeholder="Search messages in this channel"

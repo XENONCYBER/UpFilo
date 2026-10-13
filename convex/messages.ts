@@ -1,20 +1,122 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
-// Get messages for a channel
+// Get messages for a channel (latest `limit`, or older than `before`)
 export const getMessages = query({
     args: {
         channelId: v.id("channels"),
         limit: v.optional(v.number()),
+        before: v.optional(v.number()),
+    },
+    handler: async (ctx, args) => {
+        const before = args.before;
+        let q = ctx.db
+            .query("messages")
+            .withIndex("by_channel_id", (q) => q.eq("channelId", args.channelId))
+            .order("desc");
+
+        if (before !== undefined) {
+            q = q.filter((q) => q.lt(q.field("createdAt"), before));
+        }
+
+        const messages = await q.take(args.limit || 50);
+
+        return messages.reverse(); // Return in chronological order
+    },
+});
+
+// Get a single message by id (for jump-to-parent outside loaded history)
+export const getMessageById = query({
+    args: {
+        messageId: v.id("messages"),
+    },
+    handler: async (ctx, args) => {
+        return await ctx.db.get(args.messageId);
+    },
+});
+
+// Get reply counts for a batch of message ids (single round-trip)
+export const getReplyCounts = query({
+    args: {
+        replyIds: v.array(v.id("messages")),
+    },
+    handler: async (ctx, args) => {
+        const counts: Record<string, number> = {};
+        for (const replyId of args.replyIds) {
+            const replies = await ctx.db
+                .query("messages")
+                .withIndex("by_reply_to", (q) => q.eq("replyToId", replyId))
+                .collect();
+            counts[replyId] = replies.length;
+        }
+        return counts;
+    },
+});
+
+// Get replies to a message, oldest first
+export const getReplies = query({
+    args: {
+        replyToId: v.id("messages"),
+    },
+    handler: async (ctx, args) => {
+        const replies = await ctx.db
+            .query("messages")
+            .withIndex("by_reply_to", (q) => q.eq("replyToId", args.replyToId))
+            .collect();
+        replies.sort((a, b) => a.createdAt - b.createdAt);
+        return replies;
+    },
+});
+
+// Get pinned messages for a channel, most recently pinned first
+export const getPinnedMessages = query({
+    args: {
+        channelId: v.id("channels"),
     },
     handler: async (ctx, args) => {
         const messages = await ctx.db
             .query("messages")
             .withIndex("by_channel_id", (q) => q.eq("channelId", args.channelId))
-            .order("desc")
-            .take(args.limit || 50);
+            .collect();
+        return messages
+            .filter((m) => m.isPinned)
+            .sort((a, b) => (b.pinnedAt || 0) - (a.pinnedAt || 0));
+    },
+});
 
-        return messages.reverse(); // Return in chronological order
+// Pin a message (no roles exist yet, so anyone in the workspace can pin)
+export const pinMessage = mutation({
+    args: {
+        messageId: v.id("messages"),
+    },
+    handler: async (ctx, args) => {
+        const message = await ctx.db.get(args.messageId);
+        if (!message) {
+            throw new Error("Message not found");
+        }
+        await ctx.db.patch(args.messageId, {
+            isPinned: true,
+            pinnedAt: Date.now(),
+        });
+        return args.messageId;
+    },
+});
+
+// Unpin a message
+export const unpinMessage = mutation({
+    args: {
+        messageId: v.id("messages"),
+    },
+    handler: async (ctx, args) => {
+        const message = await ctx.db.get(args.messageId);
+        if (!message) {
+            throw new Error("Message not found");
+        }
+        await ctx.db.patch(args.messageId, {
+            isPinned: false,
+            pinnedAt: undefined,
+        });
+        return args.messageId;
     },
 });
 
@@ -265,8 +367,26 @@ export const deleteMessage = mutation({
             throw new Error("Unauthorized to delete this message");
         }
 
+        // Collect attachment URLs so the client can free storage,
+        // and stamp child replies so their quotes show a deleted state
+        // instead of dangling at a missing parent.
+        const attachments = message.richContent?.attachments as
+            | Array<{ url?: string }>
+            | undefined;
+        const fileUrls = (attachments || [])
+            .map((a) => a.url)
+            .filter((url): url is string => typeof url === "string");
+
+        const children = await ctx.db
+            .query("messages")
+            .withIndex("by_reply_to", (q) => q.eq("replyToId", args.messageId))
+            .collect();
+        for (const child of children) {
+            await ctx.db.patch(child._id, { replyToDeleted: true });
+        }
+
         await ctx.db.delete(args.messageId);
-        return args.messageId;
+        return { messageId: args.messageId, fileUrls };
     },
 });
 

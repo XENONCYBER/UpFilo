@@ -75,8 +75,8 @@ export function ActiveUsers({
         <>
           <div className="flex items-center space-x-2 px-3 py-2">
             <Users className="h-3.5 w-3.5 text-neomorphic-text-secondary opacity-80" />
-            <span className="text-xs font-bold text-neomorphic-text-secondary uppercase tracking-wider opacity-80">
-              Active Users ({uniqueUsers.length})
+            <span className="text-[13px] font-medium text-fog opacity-90">
+              Here now ({uniqueUsers.length})
             </span>
           </div>
 
@@ -114,7 +114,7 @@ export function ActiveUsers({
 
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-col">
-                    <span className="text-xs font-semibold text-neomorphic-text truncate max-w-[120px] group-hover:text-electric-blue transition-colors">
+                    <span className="text-xs font-semibold text-neomorphic-text truncate max-w-[120px] group-hover:text-brand-deep transition-colors">
                       {user.userName}
                     </span>
                     <span className="text-[10px] text-neomorphic-text-secondary flex-shrink-0 whitespace-nowrap opacity-70 group-hover:opacity-100 transition-opacity">

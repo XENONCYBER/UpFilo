@@ -51,7 +51,7 @@ export function WorkspaceHeader({
         </button>
         <div className="flex items-center gap-2 px-1">
           <LogoIcon size={22} />
-          <span className="text-[15px] font-semibold tracking-tight">
+          <span className="font-display text-[15px] font-semibold tracking-tight">
             {workspaceName}
           </span>
         </div>
@@ -60,7 +60,7 @@ export function WorkspaceHeader({
       <div className="mx-4 hidden max-w-md flex-1 md:block">
         <button
           onClick={() => onSearch?.("")}
-          className="flex h-9 w-full items-center gap-2 rounded-[10px] border border-line bg-wash px-3 text-sm text-fog hover:border-pine/40 hover:text-ink"
+          className="flex h-9 w-full items-center gap-2 rounded-[10px] border border-line bg-wash px-3 text-sm text-fog hover:border-brand/40 hover:text-ink"
         >
           <Search className="h-4 w-4" />
           <span>Search messages and files</span>

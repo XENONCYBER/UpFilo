@@ -5,12 +5,13 @@ import { Id } from "../../../../convex/_generated/dataModel";
 interface UseGetMessagesProps {
   channelId?: Id<"channels"> | null;
   limit?: number;
+  before?: number;
 }
 
-export const useGetMessages = ({ channelId, limit }: UseGetMessagesProps) => {
+export const useGetMessages = ({ channelId, limit, before }: UseGetMessagesProps) => {
   const data = useQuery(
-    api.messages.getMessages, 
-    channelId ? { channelId, limit } : "skip"
+    api.messages.getMessages,
+    channelId ? { channelId, limit, before } : "skip"
   );
   const isLoading = data === undefined;
 

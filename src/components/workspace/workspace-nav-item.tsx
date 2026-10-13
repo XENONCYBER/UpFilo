@@ -24,9 +24,9 @@ export function WorkspaceNavItem({
     <button
       onClick={onClick}
       className={cn(
-        "flex h-10 w-full items-center rounded-lg px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine",
+        "flex h-10 w-full items-center rounded-lg px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
         isActive
-          ? "bg-pine-soft font-medium text-ink"
+          ? "bg-brand-soft font-medium text-ink"
           : "text-fog hover:bg-wash hover:text-ink",
         isCollapsed && "justify-center px-0",
         className

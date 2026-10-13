@@ -42,8 +42,8 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
           className={cn(
             "relative rounded-full border transition-colors duration-150 ease-in-out",
             "border-line bg-wash",
-            "peer-checked:border-pine peer-checked:bg-pine",
-            "peer-focus-visible:ring-2 peer-focus-visible:ring-pine peer-focus-visible:ring-offset-2",
+            "peer-checked:border-brand peer-checked:bg-brand",
+            "peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2",
             "peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
             size === "sm" && "h-4 w-7",
             size === "default" && "h-5 w-9",

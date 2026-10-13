@@ -23,6 +23,7 @@ import {
   Link,
 } from "lucide-react";
 import { MdSend } from "react-icons/md";
+import { toast } from "sonner";
 import { Delta, Op } from "quill/core";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -86,6 +87,9 @@ type EditorValue = {
   body: string;
 };
 
+export const MAX_MESSAGE_LENGTH = 4000;
+export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
+
 interface editorProps {
   onSubmit: ({ images, body }: EditorValue) => void;
   onCancel?: () => void;
@@ -95,6 +99,7 @@ interface editorProps {
   innerRef?: MutableRefObject<Quill | null>;
   variant?: "create" | "update";
   uploadProgress?: UploadProgress[];
+  onContentChange?: (body: string, plainText: string) => void;
 }
 
 const Editor = ({
@@ -106,6 +111,7 @@ const Editor = ({
   variant = "create",
   disabled = false,
   uploadProgress = [],
+  onContentChange,
 }: editorProps) => {
   const [text, setText] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -133,6 +139,8 @@ const Editor = ({
   const disabledRef = useRef(disabled);
   const mentionModuleRef = useRef<MentionModule | null>(null);
   const imagesRef = useRef<File[]>([]);
+  const onContentChangeRef = useRef(onContentChange);
+  const limitWarnedRef = useRef(false);
 
   const imageElementRef = useRef<HTMLInputElement>(null);
 
@@ -149,6 +157,7 @@ const Editor = ({
     defaultValueRef.current = defaultValue;
     disabledRef.current = disabled;
     imagesRef.current = images;
+    onContentChangeRef.current = onContentChange;
   });
 
   useEffect(() => {
@@ -225,7 +234,29 @@ const Editor = ({
     quill.setContents(defaultValueRef.current);
     setText(quill.getText());
     quill.on(Quill.events.TEXT_CHANGE, () => {
-      setText(quill.getText());
+      // Enforce the message length cap before anything else reads the text.
+      const current = quill.getText();
+      if (current.length - 1 > MAX_MESSAGE_LENGTH) {
+        quill.deleteText(MAX_MESSAGE_LENGTH, current.length);
+        if (!limitWarnedRef.current) {
+          limitWarnedRef.current = true;
+          toast.error(
+            `Messages are limited to ${MAX_MESSAGE_LENGTH.toLocaleString()} characters.`
+          );
+        }
+      } else if (current.length - 1 < MAX_MESSAGE_LENGTH - 100) {
+        limitWarnedRef.current = false;
+      }
+      const nextText = quill.getText();
+      setText(nextText);
+      try {
+        onContentChangeRef.current?.(
+          JSON.stringify(quill.getContents()),
+          nextText
+        );
+      } catch {
+        // Draft persistence must never break typing.
+      }
     });
 
     return () => {
@@ -281,8 +312,8 @@ const Editor = ({
         setShowLinkInput(true);
         setTimeout(() => linkInputRef.current?.focus(), 50);
       } else {
-        // Alert user to select text first
-        alert("Please select some text first to add a link");
+        // Tell the user to select text first
+        toast.error("Select some text first to add a link");
       }
     }
   };
@@ -340,6 +371,25 @@ const Editor = ({
     e.stopPropagation();
   };
 
+  const addFiles = (newFiles: File[]) => {
+    if (newFiles.length === 0) return;
+    setImages((prev) => {
+      if (prev.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        toast.error(
+          `Max ${MAX_ATTACHMENTS_PER_MESSAGE} files per message. Send these first, then attach the rest.`
+        );
+        return prev;
+      }
+      const room = MAX_ATTACHMENTS_PER_MESSAGE - prev.length;
+      if (newFiles.length > room) {
+        toast.error(
+          `Only room for ${room} more file${room === 1 ? "" : "s"} — max ${MAX_ATTACHMENTS_PER_MESSAGE} per message.`
+        );
+      }
+      return [...prev, ...newFiles.slice(0, room)];
+    });
+  };
+
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -348,8 +398,7 @@ const Editor = ({
     if (disabled) return;
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const newFiles = Array.from(e.dataTransfer.files);
-      setImages((prev) => [...prev, ...newFiles]);
+      addFiles(Array.from(e.dataTransfer.files));
     }
   };
 
@@ -365,8 +414,9 @@ const Editor = ({
         ref={imageElementRef}
         onChange={(event) => {
           if (event.target.files) {
-            const newFiles = Array.from(event.target.files);
-            setImages((prev) => [...prev, ...newFiles]);
+            addFiles(Array.from(event.target.files));
+            // Reset so the same file can be picked again after removal.
+            event.target.value = "";
           }
         }}
         className="hidden"
@@ -375,8 +425,8 @@ const Editor = ({
         className={cn(
           "flex flex-col border border-neomorphic-border/40 rounded-xl transition-all duration-200 bg-neomorphic-bg relative",
           isDragging
-            ? "border-electric-blue ring-2 ring-electric-blue/20"
-            : "focus-within:border-electric-blue/40"
+            ? "border-brand-deep ring-2 ring-brand/30"
+            : "focus-within:border-brand-deep/40"
         )}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -476,7 +526,7 @@ const Editor = ({
 
                       {/* Completed Indicator */}
                       {isCompleted && (
-                        <div className="absolute top-1 left-1 bg-paper text-pine rounded-full p-0.5 border border-line z-20">
+                        <div className="absolute top-1 left-1 bg-paper text-brand rounded-full p-0.5 border border-line z-20">
                           <Check className="w-3 h-3" />
                         </div>
                       )}
@@ -503,7 +553,7 @@ const Editor = ({
           {/* Link Input - shows inline when adding link */}
           {showLinkInput && (
             <div className="flex items-center gap-1 bg-neomorphic-surface/80 rounded-lg px-2 py-1 border border-neomorphic-border/50 mr-2">
-              <Link className="size-3.5 text-electric-blue flex-shrink-0" />
+              <Link className="size-3.5 text-brand-deep flex-shrink-0" />
               <input
                 ref={linkInputRef}
                 type="text"
@@ -522,7 +572,7 @@ const Editor = ({
               />
               <button
                 onClick={handleLinkSubmit}
-                className="text-xs px-2 py-0.5 bg-electric-blue text-white rounded hover:bg-electric-blue/80 transition-colors"
+                className="text-xs px-2 py-0.5 bg-brand text-brand-ink rounded hover:bg-brand-bright transition-colors"
               >
                 Save
               </button>
@@ -537,7 +587,7 @@ const Editor = ({
           <button
             disabled={disabled}
             onClick={toogleToolbar}
-            className="p-1.5 rounded-md hover:bg-neomorphic-surface/60 hover:text-electric-blue transition-colors text-neomorphic-text-secondary"
+            className="p-1.5 rounded-md hover:bg-neomorphic-surface/60 hover:text-brand-deep transition-colors text-neomorphic-text-secondary"
             title={
               isToolbarVisible
                 ? "Hide formatting toolbar"
@@ -561,7 +611,7 @@ const Editor = ({
               "p-1.5 rounded-md transition-colors",
               showLinkInput
                 ? "bg-accent/20 text-ink"
-                : "hover:bg-neomorphic-surface/60 hover:text-electric-blue text-neomorphic-text-secondary"
+                : "hover:bg-neomorphic-surface/60 hover:text-brand-deep text-neomorphic-text-secondary"
             )}
             title="Add link (select text first)"
           >
@@ -571,7 +621,7 @@ const Editor = ({
             <button
               disabled={disabled}
               onClick={() => imageElementRef.current?.click()}
-              className="p-1.5 rounded-md hover:bg-neomorphic-surface/60 hover:text-soft-green transition-colors text-neomorphic-text-secondary"
+              className="p-1.5 rounded-md hover:bg-neomorphic-surface/60 hover:text-brand-deep transition-colors text-neomorphic-text-secondary"
               title="Attach files (images, videos, documents)"
             >
               <ImageIcon className="size-4" />
@@ -594,11 +644,17 @@ const Editor = ({
                     images,
                   });
                 }}
-                className="px-4 py-1.5 text-sm font-medium bg-accent text-accent-ink rounded-lg hover:bg-accent-deep transition-colors"
+                className="px-4 py-1.5 text-sm font-medium bg-brand text-brand-ink rounded-lg hover:bg-brand-bright transition-colors"
               >
                 Save
               </button>
             </div>
+          )}
+          {variant === "create" && text.trim().length > MAX_MESSAGE_LENGTH * 0.8 && (
+            <span className="mr-1 text-[11px] tabular-nums text-fog">
+              {text.trim().length.toLocaleString()} /{" "}
+              {MAX_MESSAGE_LENGTH.toLocaleString()}
+            </span>
           )}
           {variant === "create" && (
             <button
@@ -613,7 +669,7 @@ const Editor = ({
                 "ml-auto p-2 rounded-lg transition-all duration-200 min-w-[36px] min-h-[36px] flex items-center justify-center",
                 isEmpty || disabled
                   ? "bg-neomorphic-surface/50 text-neomorphic-text-secondary/40 cursor-not-allowed"
-                  : "bg-accent text-accent-ink hover:bg-accent-deep"
+                  : "bg-brand text-brand-ink hover:bg-brand-bright"
               )}
               title={
                 isEmpty ? "Type a message to send" : "Send message (Enter)"

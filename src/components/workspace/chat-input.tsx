@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Quill from "quill";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ const Editor = dynamic(() => import("@/components/workspace/editor"), {
 });
 
 interface ChatInputProps {
+  channelId: string;
   placeholder: string;
   onSendMessage: (content: string, richContent?: any, replyData?: {
     replyToId: Id<"messages">;
@@ -22,7 +23,19 @@ interface ChatInputProps {
   disabled?: boolean;
 }
 
+const readDraft = (channelId: string) => {
+  try {
+    const raw = sessionStorage.getItem(`upfilo-draft-${channelId}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed?.ops ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const ChatInput = ({
+  channelId,
   placeholder,
   onSendMessage,
   disabled = false,
@@ -34,6 +47,32 @@ export const ChatInput = ({
   const { replyingTo, clearReply } = useReply();
 
   const editorRef = useRef<Quill | null>(null);
+  const draftKey = `upfilo-draft-${channelId}`;
+  // Restored once per channel — ChatInput remounts on channel switch.
+  const [initialDraft] = useState(() => readDraft(channelId));
+
+  const handleDraftChange = useCallback(
+    (body: string, plainText: string) => {
+      try {
+        if (plainText.trim().length === 0) {
+          sessionStorage.removeItem(draftKey);
+        } else {
+          sessionStorage.setItem(draftKey, body);
+        }
+      } catch {
+        // Draft persistence must never break typing.
+      }
+    },
+    [draftKey]
+  );
+
+  const clearDraft = useCallback(() => {
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [draftKey]);
 
   const handleSubmit = async ({
     body,
@@ -179,6 +218,9 @@ export const ChatInput = ({
         clearReply();
       }
 
+      // Sent — drop the saved draft for this channel.
+      clearDraft();
+
       // Reset the editor AFTER everything is done for better UX
       setEditorKey((prevKey) => prevKey + 1);
     } catch (error) {
@@ -200,6 +242,8 @@ export const ChatInput = ({
         disabled={disabled || isPending}
         innerRef={editorRef}
         uploadProgress={uploadProgress}
+        defaultValue={initialDraft}
+        onContentChange={handleDraftChange}
       />
     </div>
   );

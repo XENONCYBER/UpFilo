@@ -119,7 +119,7 @@ export const MentionDropdown: React.FC<MentionDropdownProps> = ({
             className={cn(
               "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
               index === selectedIndex
-                ? "bg-electric-blue/10 text-electric-blue"
+                ? "bg-brand-soft text-brand-deep"
                 : "hover:bg-neomorphic-border/20"
             )}
             onClick={() => onSelectUser(user.userName)}

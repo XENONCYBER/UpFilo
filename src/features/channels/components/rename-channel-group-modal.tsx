@@ -78,7 +78,7 @@ export const RenameChannelGroupModal = ({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-pine-soft">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-brand-soft">
               <Icon className="h-5 w-5 text-ink" />
             </div>
             <div className="flex-1">

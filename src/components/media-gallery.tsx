@@ -158,7 +158,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
               placeholder="Search by file or person"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-[10px] border border-line bg-paper py-2.5 pl-10 pr-4 text-sm text-ink outline-none placeholder:text-fog focus:border-pine"
+              className="w-full rounded-[10px] border border-line bg-paper py-2.5 pl-10 pr-4 text-sm text-ink outline-none placeholder:text-fog focus:border-brand"
             />
           </div>
 
@@ -207,7 +207,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
             {filteredMedia.map((item: any) => (
               <button
                 key={item.id}
-                className="group overflow-hidden rounded-[12px] border border-line bg-paper text-left hover:border-pine/40"
+                className="group overflow-hidden rounded-[12px] border border-line bg-paper text-left hover:border-brand/40"
                 onClick={() => openFile(item.url)}
               >
                 <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-wash">
@@ -241,7 +241,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
                     {item.name}
                   </span>
                   <span className="block text-[13px] text-fog">
-                    {formatFileSize(item.size || 0)} · {item.uploadedBy} ·{" "}
+                    {formatFileSize(item.size || 0)}, {item.uploadedBy},{" "}
                     {formatDate(item.uploadedAt)}
                   </span>
                 </div>
@@ -281,7 +281,7 @@ export function MediaGallery({ className }: MediaGalleryProps) {
                       {item.name}
                     </span>
                     <span className="mt-0.5 block truncate text-[13px] text-fog">
-                      {formatFileSize(item.size || 0)} · {item.uploadedBy} ·{" "}
+                      {formatFileSize(item.size || 0)}, {item.uploadedBy},{" "}
                       {formatDate(item.uploadedAt)}
                     </span>
                   </div>

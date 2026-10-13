@@ -142,7 +142,7 @@ export function FileUpload({
   const getStatusColor = (status: UploadProgress["status"]) => {
     switch (status) {
       case "completed":
-        return "text-pine";
+        return "text-brand-deep";
       case "error":
         return "text-destructive";
       case "uploading":
@@ -158,7 +158,7 @@ export function FileUpload({
       <Card
         className={`relative border-2 border-dashed transition-colors ${
           isDragging
-            ? "border-pine bg-pine-soft"
+            ? "border-brand bg-brand-soft"
             : "border-line"
         } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
         onDragOver={handleDragOver}
@@ -168,7 +168,7 @@ export function FileUpload({
       >
         <CardContent className="flex flex-col items-center justify-center py-8 px-4">
           <Upload
-            className={`h-8 w-8 mb-2 ${isDragging ? "text-pine" : "text-fog"}`}
+            className={`h-8 w-8 mb-2 ${isDragging ? "text-brand-deep" : "text-fog"}`}
           />
           <p className="text-sm text-center text-fog">
             <span className="font-medium text-ink">Click to upload</span> or drag and

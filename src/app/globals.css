@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
-  UpFilo Calm — clean, friendly, no-slop design system.
+  UpFilo Lamplight — warm rooms, amber actions, quiet surfaces.
   Flat surfaces. Borders over shadows. One quiet accent color.
   Inter only. Sentence case. Left aligned. Quiet everywhere
   used sparingly for actions and focus, not fills.
@@ -19,18 +19,19 @@ body,
 
 @layer base {
   :root {
-    /* Core — light */
+    /* Lamplight — light. White paper, whisper-warm wash, warm ink, amber accent. */
     --paper: 0 0% 100%;
-    --wash: 150 8% 97%;
-    --ink: 160 4% 13%;
-    --fog: 150 4% 42%;
-    --line: 150 6% 90%;
-    --accent: 158 35% 38%;
-    --accent-deep: 158 42% 32%;
-    --accent-soft: 152 18% 94%;
-    --accent-ink: 0 0% 100%;
+    --wash: 40 12% 96%;
+    --ink: 30 15% 10%;
+    --fog: 32 10% 40%;
+    --line: 35 12% 89%;
+    --brand: 32 75% 45%;
+    --brand-deep: 32 85% 33%;
+    --brand-bright: 36 90% 62%;
+    --brand-soft: 38 70% 93%;
+    --brand-ink: 28 70% 8%;
     --sun: 38 92% 50%;
-    --danger: 4 68% 46%;
+    --danger: 4 72% 50%;
 
     /* Compat aliases so older class names keep working
        but render the new calm palette */
@@ -40,24 +41,24 @@ body,
     --neomorphic-text-secondary: var(--fog);
     --neomorphic-border: var(--line);
     --neomorphic-shadow-light: 0 0% 100%;
-    --neomorphic-shadow-dark: 135 10% 88%;
+    --neomorphic-shadow-dark: 35 12% 89%;
     --neomorphic-shadow-inset-light: 0 0% 100%;
-    --neomorphic-shadow-inset-dark: 135 10% 88%;
+    --neomorphic-shadow-inset-dark: 35 12% 89%;
     --glass-bg-channels: 0 0% 100%;
     --glass-bg-alpha: 1;
-    --glass-border-channels: 135 10% 88%;
+    --glass-border-channels: 35 12% 89%;
     --glass-border-alpha: 1;
-    --glass-shadow: 0 1px 2px rgba(27, 36, 32, 0.06);
+    --glass-shadow: 0 1px 2px rgba(26, 20, 12, 0.06);
     --glass-blur: none;
-    --electric-blue: var(--accent);
-    --electric-purple: var(--accent);
-    --soft-green: var(--accent);
+    --electric-blue: var(--brand);
+    --electric-purple: var(--brand);
+    --soft-green: var(--brand);
     --warm-orange: var(--sun);
     --coral-red: var(--danger);
-    --cyan-glow: var(--accent);
+    --cyan-glow: var(--brand);
 
     --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
     /* shadcn compat */
     --background: var(--paper);
@@ -66,42 +67,40 @@ body,
     --card-foreground: var(--ink);
     --popover: var(--paper);
     --popover-foreground: var(--ink);
-    --primary: var(--accent);
-    --primary-foreground: var(--accent-ink);
+    --primary: var(--brand);
+    --primary-foreground: var(--brand-ink);
     --secondary: var(--wash);
     --secondary-foreground: var(--ink);
     --muted: var(--wash);
     --muted-foreground: var(--fog);
-    --accent: var(--accent-soft);
+    --accent: var(--wash);
     --accent-foreground: var(--ink);
     --destructive: var(--danger);
     --destructive-foreground: 0 0% 100%;
     --border: var(--line);
     --input: var(--line);
-    --ring: var(--accent);
+    --ring: var(--brand);
     --radius: 0.625rem;
-    --chart-1: var(--accent);
-    --chart-2: 152 30% 45%;
+    --chart-1: var(--brand);
+    --chart-2: 36 60% 55%;
     --chart-3: 38 92% 50%;
-    --chart-4: 152 15% 60%;
+    --chart-4: 32 12% 60%;
     --chart-5: var(--danger);
   }
 
   .dark {
-    /* True dark — neutral blue-gray bases, no green tint */
-    --paper: 220 15% 8%;
-    --wash: 220 12% 11%;
-    --ink: 210 15% 92%;
-    --fog: 215 10% 65%;
-    --line: 220 10% 18%;
-
-    /* Accent — button-ready darkness, with brighter variant for focus/links */
-    --accent: 158 45% 34%;
-    --accent-deep: 158 50% 26%;
-    --accent-bright: 158 60% 68%;
-    --accent-soft: 158 25% 18%;
-    --accent-ink: 0 0% 100%;
-
+    /* Lamplight — dark. Warm hearthstone bases, lamp-amber accent. */
+    --paper: 28 18% 8%;
+    --wash: 28 16% 11%;
+    --ink: 40 25% 93%;
+    --fog: 35 12% 65%;
+    --line: 28 14% 18%;
+    /* Amber reserved for actions and presence — never for surfaces. */
+    --brand: 36 85% 58%;
+    --brand-deep: 36 88% 66%;
+    --brand-bright: 38 92% 68%;
+    --brand-soft: 32 45% 16%;
+    --brand-ink: 28 75% 8%;
     --sun: 42 90% 60%;
     --danger: 4 85% 62%;
 
@@ -111,19 +110,19 @@ body,
     --card-foreground: var(--ink);
     --popover: var(--wash);
     --popover-foreground: var(--ink);
-    --primary: var(--accent);
-    --primary-foreground: var(--accent-ink);
+    --primary: var(--brand);
+    --primary-foreground: var(--brand-ink);
     --secondary: var(--wash);
     --secondary-foreground: var(--ink);
     --muted: var(--wash);
     --muted-foreground: var(--fog);
-    --accent: var(--accent-soft);
+    --accent: var(--wash);
     --accent-foreground: var(--ink);
     --border: var(--line);
     --input: var(--line);
-    --ring: var(--accent-bright);
+    --ring: var(--brand-bright);
     --destructive: var(--danger);
-    --destructive-foreground: var(--accent-ink);
+    --destructive-foreground: var(--brand-ink);
   }
 }
 
@@ -142,19 +141,20 @@ body,
   }
 
   ::selection {
-    background: hsl(var(--accent) / 0.14);
+    background: hsl(var(--brand) / 0.14);
   }
 
   :focus-visible {
-    outline: 2px solid hsl(var(--accent));
+    outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
     border-radius: 4px;
   }
 }
 
 @layer components {
-  /* Type — one family, clear scale, max 68ch for reading */
+  /* Type — grotesk display for names and titles, Inter for everything else */
   .heading-xl {
+    font-family: var(--font-display);
     font-size: 2rem;
     font-weight: 650;
     letter-spacing: -0.02em;
@@ -163,6 +163,7 @@ body,
   }
 
   .heading-lg {
+    font-family: var(--font-display);
     font-size: 1.5rem;
     font-weight: 650;
     letter-spacing: -0.015em;
@@ -171,6 +172,7 @@ body,
   }
 
   .heading-md {
+    font-family: var(--font-display);
     font-size: 1.125rem;
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -209,7 +211,7 @@ body,
   .glass-elevated {
     background: hsl(var(--paper));
     border: 1px solid hsl(var(--line));
-    box-shadow: 0 1px 2px rgba(27, 36, 32, 0.06);
+    box-shadow: 0 1px 2px rgba(26, 20, 12, 0.06);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     transition: border-color 150ms ease, background-color 150ms ease;
@@ -219,8 +221,8 @@ body,
   .card-glass:hover,
   .glass-hover:hover {
     background: hsl(var(--paper));
-    border-color: hsl(var(--accent) / 0.3);
-    box-shadow: 0 1px 2px rgba(27, 36, 32, 0.06);
+    border-color: hsl(var(--brand) / 0.3);
+    box-shadow: 0 1px 2px rgba(26, 20, 12, 0.06);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -256,7 +258,7 @@ body,
   }
 
   .bg-neomorphic-surface-hover {
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
   }
 
   .text-neomorphic-text {
@@ -269,8 +271,8 @@ body,
 
   /* Buttons — solid accent, quiet secondary */
   .btn-primary {
-    background: hsl(var(--accent));
-    color: hsl(var(--accent-ink));
+    background: hsl(var(--brand));
+    color: hsl(var(--brand-ink));
     padding: 0.625rem 1rem;
     border-radius: 10px;
     border: none;
@@ -288,7 +290,7 @@ body,
   }
 
   .btn-primary:hover {
-    background: hsl(var(--accent-deep));
+    background: hsl(var(--brand-bright));
     box-shadow: none;
   }
 
@@ -338,8 +340,8 @@ body,
   .input-neomorphic:focus,
   .input-glass:focus {
     outline: none;
-    border-color: hsl(var(--accent));
-    box-shadow: 0 0 0 3px hsl(var(--accent) / 0.15);
+    border-color: hsl(var(--brand));
+    box-shadow: 0 0 0 3px hsl(var(--brand) / 0.15);
   }
 
   .input-glass::placeholder {
@@ -360,13 +362,13 @@ body,
   .nav-item-neomorphic:hover {
     transform: none;
     box-shadow: none;
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
     color: hsl(var(--ink));
   }
 
   .nav-item-neomorphic.active {
     box-shadow: none;
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
     color: hsl(var(--ink));
     font-weight: 600;
   }
@@ -382,12 +384,12 @@ body,
   }
 
   .channel-item:hover {
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
     transform: none;
   }
 
   .channel-item.active {
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
     color: hsl(var(--ink));
     font-weight: 600;
   }
@@ -396,7 +398,7 @@ body,
   .text-electric-blue,
   .text-electric-purple,
   .text-soft-green {
-    color: hsl(var(--accent));
+    color: hsl(var(--brand));
   }
 
   .text-warm-orange {
@@ -410,7 +412,7 @@ body,
   .bg-electric-blue,
   .bg-electric-purple,
   .bg-soft-green {
-    background: hsl(var(--accent));
+    background: hsl(var(--brand));
   }
 
   .bg-warm-orange {
@@ -425,7 +427,7 @@ body,
   .gradient-secondary,
   .gradient-accent,
   .gradient-surface {
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
   }
 
   .interactive-lift:hover {
@@ -503,10 +505,10 @@ body,
   }
 
   .focus-ring:focus-visible {
-    outline: 2px solid hsl(var(--accent));
+    outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
-    border-color: hsl(var(--accent));
-    box-shadow: 0 0 0 3px hsl(var(--accent) / 0.15);
+    border-color: hsl(var(--brand));
+    box-shadow: 0 0 0 3px hsl(var(--brand) / 0.15);
   }
 
   /* Quill — match calm input */
@@ -573,7 +575,7 @@ body,
   }
 
   .ql-custom .ql-toolbar button.ql-active {
-    background: hsl(var(--accent-soft));
+    background: hsl(var(--brand-soft));
     color: hsl(var(--ink));
     box-shadow: none;
     transform: none;
@@ -606,7 +608,7 @@ body,
     background: hsl(var(--paper));
     border: 1px solid hsl(var(--line));
     border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(27, 36, 32, 0.12);
+    box-shadow: 0 8px 24px rgba(26, 20, 12, 0.14);
     margin-top: 4px;
     z-index: 1000;
     backdrop-filter: none;

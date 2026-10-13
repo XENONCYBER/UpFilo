@@ -25,22 +25,7 @@ export const LogoIcon = ({
       height={size}
       className={className}
     >
-      <defs>
-        <linearGradient
-          id="upfilo-gradient"
-          x1="0%"
-          y1="0%"
-          x2="100%"
-          y2="100%"
-        >
-          <stop offset="0%" style={{ stopColor: "#235C40", stopOpacity: 1 }} />
-          <stop
-            offset="100%"
-            style={{ stopColor: "#235C40", stopOpacity: 1 }}
-          />
-        </linearGradient>
-      </defs>
-      <g fill="#235C40">
+      <g fill="#C9781D">
         <rect
           x="15"
           y="15"

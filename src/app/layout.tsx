@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 import { JotaiProvider } from "@/components/jotai-provider";
@@ -9,6 +9,11 @@ import { UserSessionProvider } from "@/components/user-session-provider";
 import { Toaster } from "@/components/ui/sonner";
 
 const inter = Inter({ subsets: ["latin"] });
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -38,7 +43,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <meta name="apple-mobile-web-app-title" content="Upfilo" />
-      <body className={`${inter.className} h-full`}>
+      <body className={`${inter.className} ${spaceGrotesk.variable} h-full`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

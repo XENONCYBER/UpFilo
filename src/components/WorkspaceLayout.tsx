@@ -235,7 +235,7 @@ export function WorkspaceLayout({
     return (
       <div className="flex h-screen items-center justify-center bg-paper">
         <div className="space-y-3 text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-line border-t-pine"></div>
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-line border-t-brand"></div>
           <div className="font-medium text-fog">Loading workspace</div>
         </div>
       </div>
@@ -344,6 +344,7 @@ export function WorkspaceLayout({
         return selectedChannel ? (
           <ChannelView
             channelId={selectedChannel.id}
+            workspaceId={workspace?._id}
             channelName={getChannelName(selectedChannel.id)}
             channelType={selectedChannel.type === "user" ? "user" : "text"}
             highlightedMessageId={highlightedMessageId}
@@ -352,7 +353,7 @@ export function WorkspaceLayout({
         ) : (
           <div className="flex flex-1 items-center justify-center bg-paper px-6">
             <div className="mx-auto w-full max-w-md py-12">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-pine-soft text-lg font-semibold text-ink">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-lg font-semibold text-ink">
                 #
               </div>
               <h2 className="mt-4 text-xl font-semibold tracking-tight">
@@ -380,7 +381,7 @@ export function WorkspaceLayout({
                 <div className="mt-5 grid gap-3">
                   <button
                     onClick={() => setActiveSection("channels")}
-                    className="rounded-[12px] border border-line p-4 text-left hover:border-pine/40 hover:bg-wash"
+                    className="rounded-[12px] border border-line p-4 text-left hover:border-brand/40 hover:bg-wash"
                   >
                     <span className="text-sm font-medium">
                       Browse channels
@@ -391,7 +392,7 @@ export function WorkspaceLayout({
                   </button>
                   <button
                     onClick={() => setActiveSection("mediaGallery")}
-                    className="rounded-[12px] border border-line p-4 text-left hover:border-pine/40 hover:bg-wash"
+                    className="rounded-[12px] border border-line p-4 text-left hover:border-brand/40 hover:bg-wash"
                   >
                     <span className="text-sm font-medium">Open media gallery</span>
                     <span className="mt-0.5 block text-[13px] text-fog">

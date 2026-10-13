@@ -161,8 +161,8 @@ export function Sidebar({
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm",
                 activeSection === "mediaGallery"
-                  ? "bg-pine-soft font-medium text-ink"
-                  : "text-fog hover:bg-pine-soft/60 hover:text-ink"
+                  ? "bg-brand-soft font-medium text-ink"
+                  : "text-fog hover:bg-brand-soft/60 hover:text-ink"
               )}
             >
               <Image className="h-4 w-4 shrink-0" />

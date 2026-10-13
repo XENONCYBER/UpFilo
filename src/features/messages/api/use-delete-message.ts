@@ -4,7 +4,10 @@ import { Id } from "../../../../convex/_generated/dataModel";
 import { useCallback, useMemo, useState } from "react";
 
 export const useDeleteMessage = () => {
-  const [data, setData] = useState<Id<"messages"> | null>(null);
+  const [data, setData] = useState<{
+    messageId: Id<"messages">;
+    fileUrls: string[];
+  } | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [status, setStatus] = useState<"success" | "error" | "pending" | "idle">("idle");
 

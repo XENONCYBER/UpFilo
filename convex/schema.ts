@@ -60,6 +60,10 @@ const schema = defineSchema({
         replyToId: v.optional(v.id("messages")), // ID of the message being replied to
         replyToContent: v.optional(v.string()), // Content of the original message for quick display
         replyToUserName: v.optional(v.string()), // Username of the original message author
+        replyToDeleted: v.optional(v.boolean()), // Stamped when the parent message is deleted
+        // Pin functionality
+        isPinned: v.optional(v.boolean()),
+        pinnedAt: v.optional(v.number()),
     })
     .index("by_channel_id", ["channelId"])
     .index("by_user_id", ["userId"])

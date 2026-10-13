@@ -90,13 +90,13 @@ const RadioGroupItem = React.forwardRef<
         />
         <div
           className={cn(
-            "flex aspect-square h-4 w-4 items-center justify-center rounded-full border border-line bg-paper text-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
-            isSelected && "border-pine",
+            "flex aspect-square h-4 w-4 items-center justify-center rounded-full border border-line bg-paper text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+            isSelected && "border-brand",
             className
           )}
         >
           {isSelected && (
-            <Circle className="h-2 w-2 fill-current text-pine" />
+            <Circle className="h-2 w-2 fill-current text-brand-deep" />
           )}
         </div>
       </label>

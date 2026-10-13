@@ -157,7 +157,7 @@ export default function LandingPage() {
         {/* Hero — left aligned, one idea, real preview */}
         <section className="grid gap-10 py-12 md:grid-cols-[1.1fr_0.9fr] md:items-center md:py-16">
           <div>
-            <h1 className="max-w-[22ch] text-4xl font-semibold leading-[1.12] tracking-tight md:text-[44px]">
+            <h1 className="font-display max-w-[22ch] text-4xl font-semibold leading-[1.08] tracking-tight md:text-[48px]">
               A quieter place for your team to talk and share files
             </h1>
             <p className="mt-4 max-w-[52ch] text-[17px] leading-relaxed text-fog">
@@ -209,7 +209,7 @@ export default function LandingPage() {
           {/* Honest preview, no floating decorations */}
           <div className="rounded-[14px] border border-line bg-paper shadow-card">
             <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-pine text-pine-ink">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-brand-ink">
                 <Hash className="h-4 w-4" />
               </div>
               <div>
@@ -221,7 +221,7 @@ export default function LandingPage() {
             </div>
             <div className="space-y-4 px-4 py-4">
               <div className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pine-soft text-[13px] font-semibold text-ink">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-[13px] font-semibold text-ink">
                   M
                 </div>
                 <div>
@@ -249,7 +249,7 @@ export default function LandingPage() {
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-[10px] border border-line bg-wash px-3 py-2.5">
-                <FolderOpen className="h-4 w-4 shrink-0 text-pine" />
+                <FolderOpen className="h-4 w-4 shrink-0 text-brand-deep" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">
                     design-system-v2.fig
@@ -261,10 +261,10 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Workspaces — plain rows, not a card grid */}
+        {/* Workspaces — tiles */}
         <section id="workspaces" className="border-t border-line pt-10">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-semibold tracking-tight">
+            <h2 className="font-display text-xl font-semibold tracking-tight">
               Your workspaces
             </h2>
             <p className="text-sm text-fog">
@@ -274,63 +274,62 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-[14px] border border-line">
+          <div className="mt-4">
             {workspaces === undefined && (
-              <div className="divide-y divide-line">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {[...Array(3)].map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 px-4 py-3.5">
-                    <div className="h-9 w-9 animate-pulse rounded-lg bg-wash" />
-                    <div className="h-4 w-40 animate-pulse rounded bg-wash" />
-                  </div>
+                  <div
+                    key={i}
+                    className="h-32 animate-pulse rounded-[14px] border border-line bg-wash"
+                  />
                 ))}
               </div>
             )}
             {workspaces && workspaces.length === 0 && (
-              <div className="px-4 py-8 text-center">
-                <p className="font-medium">No workspaces yet</p>
-                <p className="mt-1 text-sm text-fog">
-                  Create your first one below. It takes about 20 seconds.
+              <div className="rounded-[14px] border border-dashed border-line px-4 py-10 text-center">
+                <p className="font-display text-lg font-semibold">
+                  No workspaces yet
+                </p>
+                <p className="mx-auto mt-1 max-w-[46ch] text-sm text-fog">
+                  Create your first one below. It takes about 20 seconds,
+                  then share the link with your team.
                 </p>
               </div>
             )}
             {workspaces && workspaces.length > 0 && (
-              <ul className="divide-y divide-line">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {workspaces.map(
                   (w: {
                     _id: Id<"workspaces">;
                     customId: string;
                     name: string;
                   }) => (
-                    <li
-                      key={w._id}
-                      className="group flex items-center gap-3 px-4 py-3 hover:bg-wash"
-                    >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-pine-soft font-semibold text-ink">
-                        {w.name.charAt(0).toUpperCase()}
-                      </div>
+                    <li key={w._id} className="group relative">
                       <Link
                         href={`/${w.customId}`}
-                        className="min-w-0 flex-1"
+                        className="flex h-full min-h-[8.5rem] flex-col rounded-[14px] border border-line bg-paper p-4 hover:border-brand"
                       >
-                        <span className="block truncate text-sm font-medium">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-display flex h-10 w-10 items-center justify-center rounded-[10px] bg-brand-soft text-lg font-semibold text-ink">
+                            {w.name.charAt(0).toUpperCase()}
+                          </div>
+                          <span className="rounded-md px-2 py-1 text-[13px] font-medium text-brand-deep opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                            Open
+                          </span>
+                        </div>
+                        <span className="mt-auto block truncate pt-3 text-[15px] font-semibold text-ink">
                           {w.name}
                         </span>
                         <span className="block truncate text-[13px] text-fog">
                           /{w.customId}
                         </span>
                       </Link>
-                      <Link
-                        href={`/${w.customId}`}
-                        className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-pine hover:bg-pine-soft"
-                      >
-                        Open
-                      </Link>
                       <button
                         onClick={() => {
                           setWorkspaceToDelete({ id: w._id, name: w.name });
                           setDeleteDialogOpen(true);
                         }}
-                        className="rounded-lg p-2 text-fog opacity-0 hover:bg-paper hover:text-destructive group-hover:opacity-100 focus:opacity-100"
+                        className="absolute bottom-3 right-3 rounded-lg border border-line bg-paper p-1.5 text-fog opacity-0 hover:text-destructive group-hover:opacity-100 focus:opacity-100"
                         aria-label={`Delete ${w.name}`}
                       >
                         <Trash2 className="h-4 w-4" />

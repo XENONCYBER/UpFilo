@@ -61,10 +61,10 @@ const channelIcons = {
 };
 
 const channelStyles = {
-  text: "text-neomorphic-text-secondary group-hover:text-electric-blue",
-  voice: "text-soft-green group-hover:text-soft-green",
-  announcement: "text-electric-blue group-hover:text-electric-blue",
-  private: "text-warm-orange group-hover:text-warm-orange",
+  text: "text-neomorphic-text-secondary group-hover:text-brand-deep",
+  voice: "text-brand-deep group-hover:text-brand-deep",
+  announcement: "text-brand-deep group-hover:text-brand-deep",
+  private: "text-brand-deep group-hover:text-brand-deep",
   user: "text-electric-purple group-hover:text-electric-purple",
 };
 
@@ -139,7 +139,7 @@ export function ChannelItem({
       className={cn(
         "w-full text-left px-2.5 py-1.5 transition-colors group relative rounded-md flex items-center gap-2.5 min-h-[32px]",
         channel.isActive
-          ? "bg-electric-blue/10 text-electric-blue font-medium border-l-2 border-electric-blue"
+          ? "bg-brand-soft text-brand-deep font-medium border-l-2 border-brand-deep"
           : "text-neomorphic-text-secondary hover:text-neomorphic-text hover:bg-neomorphic-surface/50",
         className
       )}
@@ -152,7 +152,7 @@ export function ChannelItem({
         <Icon
           className={cn(
             "h-3.5 w-3.5 flex-shrink-0 transition-colors",
-            channel.isActive ? "text-electric-blue" : iconStyle
+            channel.isActive ? "text-brand-deep" : iconStyle
           )}
         />
 
@@ -190,7 +190,7 @@ export function ChannelItem({
                 }}
                 className="flex items-center gap-3 px-3 py-2.5 text-sm text-neomorphic-text hover:bg-neomorphic-surface/60 focus:bg-neomorphic-surface/60 cursor-pointer rounded-lg transition-colors"
               >
-                <Edit className="h-4 w-4 text-electric-blue" />
+                <Edit className="h-4 w-4 text-brand-deep" />
                 <span className="font-medium">Rename</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-neomorphic-border/30" />
@@ -199,7 +199,7 @@ export function ChannelItem({
                   e.stopPropagation();
                   confirmDelete();
                 }}
-                className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-500 hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950/30 dark:focus:bg-red-950/30 cursor-pointer rounded-lg transition-colors"
+                className="flex items-center gap-3 px-3 py-2.5 text-sm text-destructive hover:bg-destructive/10 focus:bg-destructive/10 cursor-pointer rounded-lg transition-colors"
               >
                 <Trash className="h-4 w-4" />
                 <span className="font-medium">Delete</span>
@@ -237,27 +237,26 @@ export function ChannelItem({
           }
         }}
       >
-        <AlertDialogContent className="bg-white dark:bg-[#161b22] border-slate-200 dark:border-[#30363d]">
+        <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-slate-900 dark:text-[#e6edf3] flex items-center gap-2">
-              <div className="w-10 h-10 rounded-xl bg-red-500/10 dark:bg-[#f85149]/10 flex items-center justify-center">
-                <Trash className="w-5 h-5 text-red-500 dark:text-[#f85149]" />
+            <AlertDialogTitle className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-[10px] bg-destructive/10 flex items-center justify-center">
+                <Trash className="w-5 h-5 text-destructive" />
               </div>
-              Delete Channel
+              Delete channel
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="text-slate-600 dark:text-[#8d96a0]">
+              <div>
                 <p>
-                  Are you sure you want to delete{" "}
-                  <span className="font-semibold text-slate-800 dark:text-[#e6edf3]">
+                  Delete{" "}
+                  <span className="font-semibold text-ink">
                     "{channel.name}"
                   </span>
-                  ? This action cannot be undone.
+                  ? This cannot be undone.
                 </p>
-                <br />
-                <span className="text-red-500 dark:text-[#f85149] font-medium">
-                  This will permanently delete:
-                </span>
+                <p className="mt-2 font-medium text-destructive">
+                  This permanently removes:
+                </p>
                 <ul className="mt-2 ml-4 list-disc text-sm space-y-1">
                   <li>All messages in this channel</li>
                   <li>All uploaded files and media</li>
@@ -265,18 +264,18 @@ export function ChannelItem({
 
                 {/* Confirmation Input */}
                 <div className="mt-6 space-y-2">
-                  <label className="text-sm font-medium text-slate-700 dark:text-[#c9d1d9]">
+                  <label className="text-sm font-medium text-ink">
                     Type{" "}
-                    <span className="font-bold text-red-500 dark:text-[#f85149]">
+                    <span className="font-semibold text-destructive">
                       "{channel.name}"
                     </span>{" "}
-                    to confirm:
+                    to confirm
                   </label>
                   <Input
                     value={deleteConfirmationName}
                     onChange={(e) => setDeleteConfirmationName(e.target.value)}
-                    placeholder="Enter channel name..."
-                    className="h-10 bg-slate-100/80 dark:bg-[#21262d] border-slate-200 dark:border-[#30363d] focus:border-red-400 dark:focus:border-[#f85149] focus:ring-red-500/20 dark:focus:ring-[#f85149]/20 text-slate-800 dark:text-[#e6edf3] placeholder:text-slate-400 dark:placeholder:text-[#8d96a0]"
+                    placeholder="Channel name"
+                    className="h-10"
                   />
                 </div>
               </div>
@@ -284,17 +283,16 @@ export function ChannelItem({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel
-              className="bg-slate-100 dark:bg-[#21262d] hover:bg-slate-200 dark:hover:bg-[#30363d] text-slate-700 dark:text-[#c9d1d9] border-slate-200 dark:border-[#30363d]"
               onClick={() => {
                 setDeleteConfirmationName("");
               }}
             >
-              Cancel
+              Keep it
             </AlertDialogCancel>
             <Button
               onClick={handleProceedToFinalConfirm}
               disabled={deleteConfirmationName !== channel.name}
-              className="bg-red-500 dark:bg-[#f85149] hover:bg-red-600 dark:hover:bg-[#da3633] text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              variant="destructive"
             >
               <div className="flex items-center gap-2">
                 <ArrowRight className="w-4 h-4" />
@@ -314,55 +312,44 @@ export function ChannelItem({
           }
         }}
       >
-        <AlertDialogContent className="bg-white dark:bg-[#161b22] border-slate-200 dark:border-[#30363d]">
+        <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-slate-900 dark:text-[#e6edf3] flex items-center gap-2">
-              <div className="w-10 h-10 rounded-xl bg-red-500/10 dark:bg-[#f85149]/10 flex items-center justify-center">
-                <Trash className="w-5 h-5 text-red-500 dark:text-[#f85149]" />
+            <AlertDialogTitle className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-[10px] bg-destructive/10 flex items-center justify-center">
+                <Trash className="w-5 h-5 text-destructive" />
               </div>
-              Final Confirmation
+              Last check
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-slate-600 dark:text-[#8d96a0]">
-              <p className="text-base">
-                You are about to{" "}
-                <span className="font-bold text-red-500 dark:text-[#f85149]">
-                  permanently delete
-                </span>{" "}
-                the channel{" "}
-                <span className="font-semibold text-slate-800 dark:text-[#e6edf3]">
-                  "{channel.name}"
-                </span>
-                .
-              </p>
-              <br />
-              <p className="text-sm bg-red-50 dark:bg-[#f85149]/10 border border-red-200 dark:border-[#f85149]/30 rounded-lg p-3 text-red-600 dark:text-[#f85149]">
-                ⚠️ This action is <strong>irreversible</strong>. All messages
-                and files will be permanently lost.
-              </p>
+            <AlertDialogDescription>
+              You are about to{" "}
+              <span className="font-semibold text-destructive">
+                permanently delete
+              </span>{" "}
+              the channel{" "}
+              <span className="font-semibold text-ink">
+                "{channel.name}"
+              </span>
+              .
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel
               disabled={isDeleting}
               onClick={handleCancelFinalConfirm}
-              className="bg-slate-100 dark:bg-[#21262d] hover:bg-slate-200 dark:hover:bg-[#30363d] text-slate-700 dark:text-[#c9d1d9] border-slate-200 dark:border-[#30363d]"
             >
-              Go Back
+              Go back
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
               disabled={isDeleting}
-              className="bg-red-500 dark:bg-[#f85149] hover:bg-red-600 dark:hover:bg-[#da3633] text-white disabled:opacity-50"
+              className="rounded-[10px] bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
             >
               {isDeleting ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Deleting...
-                </div>
+                "Deleting"
               ) : (
                 <div className="flex items-center gap-2">
                   <Trash className="w-4 h-4" />
-                  Yes, Delete Channel
+                  Yes, delete it
                 </div>
               )}
             </AlertDialogAction>

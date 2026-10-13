@@ -29,7 +29,7 @@ export function WorkspaceUserSection({
       <div className="relative flex-shrink-0 group">
         <Avatar
           className={cn(
-            "transition-all duration-300 shadow-md ring-2 ring-transparent group-hover:ring-electric-blue/30",
+            "transition-all duration-300 shadow-md ring-2 ring-transparent group-hover:ring-brand/30",
             isCollapsed ? "h-10 w-10" : "h-10 w-10"
           )}
         >
@@ -47,7 +47,7 @@ export function WorkspaceUserSection({
       {!isCollapsed && (
         <>
           <div className="flex-1 min-w-0 overflow-hidden">
-            <h3 className="text-sm font-bold text-neomorphic-text truncate text-ellipsis whitespace-nowrap hover:text-electric-blue transition-colors cursor-default">
+            <h3 className="text-sm font-bold text-neomorphic-text truncate text-ellipsis whitespace-nowrap hover:text-brand-deep transition-colors cursor-default">
               {userName}
             </h3>
             <p className="text-[10px] text-neomorphic-text-secondary font-medium truncate">

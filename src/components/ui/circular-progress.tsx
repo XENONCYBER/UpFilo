@@ -49,7 +49,7 @@ export function CircularProgress({
           fill="transparent"
           strokeDasharray={strokeDasharray}
           strokeDashoffset={strokeDashoffset}
-          className="text-electric-blue transition-all duration-300 ease-in-out"
+          className="text-brand-deep transition-all duration-300 ease-in-out"
           strokeLinecap="round"
         />
       </svg>

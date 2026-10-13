@@ -85,7 +85,7 @@ export function SearchModal({
       regex.test(part) ? (
         <mark
           key={index}
-          className="rounded bg-pine-soft px-1 font-medium text-ink"
+          className="rounded bg-brand-soft px-1 font-medium text-ink"
         >
           {part}
         </mark>
@@ -99,19 +99,19 @@ export function SearchModal({
   const getFileIcon = (type: string) => {
     if (type.startsWith("image/")) {
       return (
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pine-soft text-[11px] font-bold text-ink">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-ink">
           IMG
         </div>
       );
     } else if (type.startsWith("video/")) {
       return (
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pine-soft text-[11px] font-bold text-ink">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-ink">
           VID
         </div>
       );
     } else if (type.startsWith("audio/")) {
       return (
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pine-soft text-[11px] font-bold text-ink">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-ink">
           AUD
         </div>
       );
@@ -134,7 +134,7 @@ export function SearchModal({
       >
         {/* Header */}
         <div className="border-b border-line p-4">
-          <div className="flex items-center gap-3 rounded-[10px] border border-line bg-wash px-3 py-2 focus-within:border-pine">
+          <div className="flex items-center gap-3 rounded-[10px] border border-line bg-wash px-3 py-2 focus-within:border-brand">
             <Search className="h-5 w-5 flex-shrink-0 text-fog" />
             <input
               placeholder="Search messages and files..."
@@ -159,7 +159,7 @@ export function SearchModal({
             className={cn(
               "flex items-center justify-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium",
               activeTab === "messages"
-                ? "border-pine bg-pine-soft text-ink"
+                ? "border-brand bg-brand-soft text-ink"
                 : "border-transparent text-fog hover:bg-wash hover:text-ink"
             )}
           >
@@ -171,7 +171,7 @@ export function SearchModal({
             className={cn(
               "flex items-center justify-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium",
               activeTab === "files"
-                ? "border-pine bg-pine-soft text-ink"
+                ? "border-brand bg-brand-soft text-ink"
                 : "border-transparent text-fog hover:bg-wash hover:text-ink"
             )}
           >

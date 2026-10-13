@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { MessageBubble } from "./workspace/message-bubble";
 import { ChatInput } from "./workspace/chat-input";
 import { Button } from "@/components/ui/button";
 import {
   Hash,
   Users,
-  Settings,
   Pin,
   Search,
   User,
@@ -15,10 +14,12 @@ import {
   MessageSquare,
   X,
 } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { ChannelSearch } from "./ChannelSearch";
 import { ReplyProvider } from "./ReplyProvider";
 import { useGetMessages } from "@/features/messages/api/use-get-messages";
+import { useConvex, useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { ChannelDetails } from "./channel-details";
 import { useSendMessage } from "@/features/messages/api/use-send-message";
 import { useUserSession } from "./user-session-provider";
 import { Id } from "../../convex/_generated/dataModel";
@@ -39,6 +40,7 @@ interface Message {
 
 interface ChannelViewProps {
   channelId: string;
+  workspaceId?: string;
   channelName: string;
   channelType?: "text" | "voice" | "announcement" | "private" | "user";
   className?: string;
@@ -48,25 +50,39 @@ interface ChannelViewProps {
 
 export function ChannelView({
   channelId,
+  workspaceId,
   channelName,
   channelType = "text",
   className,
   highlightedMessageId,
   onHighlightClear,
 }: ChannelViewProps) {
-  const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileChatExpanded, setIsMobileChatExpanded] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [localHighlightedId, setLocalHighlightedId] = useState<string | null>(
     null
   );
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatInputContainerRef = useRef<HTMLDivElement>(null);
   const [currentChannelId, setCurrentChannelId] = useState<string>("");
   const [previousMessageCount, setPreviousMessageCount] = useState(0);
   const { userName } = useUserSession();
+  const convex = useConvex();
+
+  const PAGE_SIZE = 50;
+  const GROUP_WINDOW_MS = 5 * 60 * 1000;
+  const NEAR_BOTTOM_PX = 120;
+
+  // Older history pages, oldest first. Prepend-only; never reordered.
+  const [olderMessages, setOlderMessages] = useState<any[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [historyExhausted, setHistoryExhausted] = useState(false);
+  // True while the user sits at the bottom of the list. Auto-scroll
+  // only fires in that case (or for your own sends).
+  const nearBottomRef = useRef(true);
 
   // Check for mobile device
   useEffect(() => {
@@ -168,6 +184,10 @@ export function ChannelView({
     if (channelId !== currentChannelId) {
       setCurrentChannelId(channelId);
       setPreviousMessageCount(0);
+      setOlderMessages([]);
+      setHistoryExhausted(false);
+      setLoadingOlder(false);
+      nearBottomRef.current = true;
     }
   }, [channelId, currentChannelId]);
 
@@ -191,11 +211,13 @@ export function ChannelView({
     transformedMessages.length,
   ]);
 
-  // Auto-scroll when new messages arrive (smooth)
+  // Auto-scroll when new messages arrive — but only while the user is
+  // already at the bottom. Reading history must never be yanked away.
   useEffect(() => {
     if (
       transformedMessages.length > previousMessageCount &&
-      previousMessageCount > 0
+      previousMessageCount > 0 &&
+      nearBottomRef.current
     ) {
       // Smooth scroll for new messages
       setTimeout(scrollToBottomSmooth, 50);
@@ -203,38 +225,175 @@ export function ChannelView({
     setPreviousMessageCount(transformedMessages.length);
   }, [transformedMessages.length, previousMessageCount]);
 
+  const handleScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    nearBottomRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+  };
+
+  // Full ordered list: paged history first, live tail last.
+  const allMessages = [...olderMessages, ...transformedMessages];
+  const oldestLoadedAt =
+    allMessages.length > 0 ? allMessages[0].createdAt : undefined;
+
+  // Reply counts for visible messages in one round-trip. Pinned to
+  // stable data references so the query doesn't churn every render.
+  const visibleMessageIds = useMemo(
+    () =>
+      [...olderMessages, ...transformedMessages].map(
+        (m: any) => m._id as Id<"messages">
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [olderMessages, messages]
+  );
+  const replyCounts = useQuery(
+    api.messages.getReplyCounts,
+    convexChannelId && visibleMessageIds.length > 0
+      ? { replyIds: visibleMessageIds }
+      : "skip"
+  );
+
+  // Prepend one history page above `cursor`, keeping the viewport stable.
+  const prependOlder = async (cursor: number): Promise<any[]> => {
+    if (!convexChannelId) return [];
+    const batch = await convex.query(api.messages.getMessages, {
+      channelId: convexChannelId,
+      limit: PAGE_SIZE,
+      before: cursor,
+    });
+    if (batch.length === 0) {
+      setHistoryExhausted(true);
+      return [];
+    }
+    const el = messagesContainerRef.current;
+    const beforeHeight = el?.scrollHeight ?? 0;
+    const beforeTop = el?.scrollTop ?? 0;
+    setOlderMessages((prev) => [...batch, ...prev]);
+    if (batch.length < PAGE_SIZE) setHistoryExhausted(true);
+    // Restore viewport after paint so the list doesn't jump.
+    requestAnimationFrame(() => {
+      if (el) el.scrollTop = beforeTop + (el.scrollHeight - beforeHeight);
+    });
+    return batch;
+  };
+
+  const handleLoadOlder = async () => {
+    if (loadingOlder || historyExhausted || oldestLoadedAt === undefined)
+      return;
+    setLoadingOlder(true);
+    try {
+      await prependOlder(oldestLoadedAt);
+    } catch (error) {
+      console.error("Failed to load older messages:", error);
+      toast.error("Could not load older messages");
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  // Make sure a message id is rendered, paging backwards if needed.
+  const ensureMessageLoaded = async (messageId: string): Promise<boolean> => {
+    if (document.getElementById(`message-${messageId}`)) return true;
+    let cursor = oldestLoadedAt;
+    for (let page = 0; page < 3 && cursor !== undefined; page++) {
+      try {
+        const batch = await prependOlder(cursor);
+        if (batch.length === 0) break;
+        cursor = batch[0].createdAt;
+        if (batch.some((m: any) => m._id === messageId)) return true;
+      } catch (error) {
+        console.error("Failed to page history:", error);
+        break;
+      }
+    }
+    return !!document.getElementById(`message-${messageId}`);
+  };
+
+  const scrollToMessage = (messageId: string) => {
+    setLocalHighlightedId(messageId);
+    // Let React paint (possibly after a prepend) before scrolling.
+    setTimeout(() => {
+      document
+        .getElementById(`message-${messageId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    setTimeout(() => {
+      setLocalHighlightedId(null);
+      onHighlightClear?.();
+    }, 3000);
+  };
+
+  const jumpToMessage = async (messageId: string) => {
+    const loaded = await ensureMessageLoaded(messageId);
+    if (loaded) {
+      scrollToMessage(messageId);
+    } else {
+      toast.error("That message is older than the loaded history");
+    }
+  };
+
+  const handleShowReplies = async (messageId: Id<"messages">) => {
+    try {
+      const replies = await convex.query(api.messages.getReplies, {
+        replyToId: messageId,
+      });
+      if (replies.length === 0) {
+        toast.error("No replies found");
+        return;
+      }
+      // Jump to the most recent reply in the thread.
+      await jumpToMessage(replies[replies.length - 1]._id);
+    } catch (error) {
+      console.error("Failed to load replies:", error);
+      toast.error("Could not load replies");
+    }
+  };
+
   // Handle highlighted message from search
   useEffect(() => {
     if (highlightedMessageId && !isLoading && transformedMessages.length > 0) {
-      setLocalHighlightedId(highlightedMessageId);
-
-      // Wait for messages to render, then scroll to the highlighted message
-      setTimeout(() => {
-        const messageElement = document.getElementById(
-          `message-${highlightedMessageId}`
-        );
-        if (messageElement) {
-          messageElement.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-          });
-        }
-      }, 100);
-
-      // Clear highlight after 3 seconds
-      const timeout = setTimeout(() => {
-        setLocalHighlightedId(null);
-        onHighlightClear?.();
-      }, 3000);
-
-      return () => clearTimeout(timeout);
+      jumpToMessage(highlightedMessageId);
     }
-  }, [
-    highlightedMessageId,
-    isLoading,
-    transformedMessages.length,
-    onHighlightClear,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightedMessageId, isLoading, transformedMessages.length]);
+
+  const sameDay = (a: number, b: number) => {
+    const da = new Date(a);
+    const db = new Date(b);
+    return (
+      da.getFullYear() === db.getFullYear() &&
+      da.getMonth() === db.getMonth() &&
+      da.getDate() === db.getDate()
+    );
+  };
+
+  const dayLabel = (timestamp: number) => {
+    const now = new Date();
+    const then = new Date(timestamp);
+    const startOf = (d: Date) =>
+      new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round(
+      (startOf(now) - startOf(then)) / (24 * 60 * 60 * 1000)
+    );
+    if (diffDays <= 0) return "Today";
+    if (diffDays === 1) return "Yesterday";
+    return then.toLocaleDateString([], {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
+  };
+
+  // Messenger-style grouping: same sender, close together, same day,
+  // and neither side breaks the flow with a reply quote.
+  const shouldGroup = (prev: any, current: any) => {
+    if (!prev) return false;
+    if (prev.userName !== current.userName) return false;
+    if ((current as any).replyToId) return false;
+    if (!sameDay(prev.createdAt, current.createdAt)) return false;
+    return current.createdAt - prev.createdAt < GROUP_WINDOW_MS;
+  };
 
   const getChannelIcon = () => {
     switch (channelType) {
@@ -257,7 +416,7 @@ export function ChannelView({
       <div className={`flex flex-col h-full ${className}`}>
         <div className="flex flex-1 items-center justify-center bg-paper px-6">
           <div className="w-full max-w-md py-12">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-pine-soft">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft">
               <Hash className="h-5 w-5 text-ink" />
             </div>
             <h3 className="mt-4 text-xl font-semibold tracking-tight">
@@ -275,7 +434,7 @@ export function ChannelView({
   return (
     <ReplyProvider>
       <div
-        className={`flex flex-col h-full ${className}`}
+        className={`relative flex flex-col h-full ${className}`}
         style={{ maxHeight: "100%" }}
       >
         {/* Channel Header - Fixed height, fixed on mobile */}
@@ -286,19 +445,16 @@ export function ChannelView({
           )}
         >
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-pine-soft p-1.5 text-ink">
-              {getChannelIcon()}
-            </div>
             <div className="flex items-baseline gap-2">
-              <h2 className="text-[15px] font-semibold tracking-tight text-ink">
+              <h2 className="font-display text-[22px] font-semibold leading-none tracking-tight text-ink">
                 {channelType === "user" ? channelName : `#${channelName}`}
               </h2>
               <span className="text-[13px] text-fog">
                 {channelType === "private"
-                  ? "Private"
+                  ? "Private channel"
                   : channelType === "user"
                     ? "Direct message"
-                    : "Channel"}
+                    : `${transformedMessages.length} messages`}
               </span>
             </div>
           </div>
@@ -317,6 +473,7 @@ export function ChannelView({
             <Button
               variant="ghost"
               size="icon"
+              onClick={() => setIsDetailsOpen(true)}
               className="h-8 w-8 rounded-lg text-fog hover:bg-wash hover:text-ink"
               title="Channel details"
             >
@@ -330,27 +487,8 @@ export function ChannelView({
             isOpen={isSearchOpen}
             onClose={() => setIsSearchOpen(false)}
             onMessageSelect={(messageId) => {
-              // Set the local highlighted ID for channel search
-              setLocalHighlightedId(messageId);
               setIsSearchOpen(false);
-
-              // Scroll to the message
-              setTimeout(() => {
-                const messageElement = document.getElementById(
-                  `message-${messageId}`
-                );
-                if (messageElement) {
-                  messageElement.scrollIntoView({
-                    behavior: "smooth",
-                    block: "center",
-                  });
-                }
-              }, 100);
-
-              // Clear highlight after 3 seconds
-              setTimeout(() => {
-                setLocalHighlightedId(null);
-              }, 3000);
+              jumpToMessage(messageId);
             }}
           />
         </header>
@@ -358,6 +496,7 @@ export function ChannelView({
         {/* Messages Area - Takes remaining space, scrollable */}
         <main
           ref={messagesContainerRef}
+          onScroll={handleScroll}
           className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-4 custom-scrollbar"
         >
           <div>
@@ -398,32 +537,60 @@ export function ChannelView({
               </div>
             ) : (
               <>
-                {transformedMessages.map((message, index) => {
-                  // Check if this message should be grouped with the previous one
+                {/* Older history lives above the live tail */}
+                {transformedMessages.length >= PAGE_SIZE && !historyExhausted && (
+                  <div className="flex justify-center py-2">
+                    <button
+                      onClick={handleLoadOlder}
+                      disabled={loadingOlder}
+                      className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm font-medium text-fog hover:bg-wash hover:text-ink disabled:opacity-50"
+                    >
+                      {loadingOlder ? "Loading..." : "Load older messages"}
+                    </button>
+                  </div>
+                )}
+                {allMessages.map((message, index) => {
                   const prevMessage =
-                    index > 0 ? transformedMessages[index - 1] : null;
-                  const isGrouped = prevMessage
-                    ? prevMessage.userName === message.userName &&
-                      // Don't group if this message is a reply
-                      !(message as any).replyToId
-                    : false;
+                    index > 0 ? allMessages[index - 1] : null;
+                  const showDayDivider =
+                    !prevMessage ||
+                    !sameDay(prevMessage.createdAt, message.createdAt);
+                  const isGrouped = shouldGroup(prevMessage, message);
                   const isHighlighted = localHighlightedId === message._id;
 
                   return (
-                    <div
-                      key={message._id}
-                      id={`message-${message._id}`}
-                      className={cn(
-                        "transition-all duration-500 rounded-lg",
-                        isHighlighted &&
-                          "bg-electric-blue/20 ring-2 ring-electric-blue/50 animate-pulse"
+                    <div key={`day-${message._id}`}>
+                      {showDayDivider && (
+                        <div className="flex items-center gap-3 py-4">
+                          <div className="h-px flex-1 bg-line" />
+                          <span className="rounded-full border border-line bg-paper px-3 py-1 text-xs font-medium text-fog">
+                            {dayLabel(message.createdAt)}
+                          </span>
+                          <div className="h-px flex-1 bg-line" />
+                        </div>
                       )}
-                    >
-                      <MessageBubble
-                        message={message}
-                        currentUserId={userName || undefined}
-                        isGrouped={isGrouped}
-                      />
+                      <div
+                        key={message._id}
+                        id={`message-${message._id}`}
+                        className={cn(
+                          "transition-all duration-500 rounded-lg",
+                          isHighlighted &&
+                            "bg-brand-soft ring-2 ring-brand"
+                        )}
+                      >
+                        <MessageBubble
+                          message={message}
+                          currentUserId={userName || undefined}
+                          isGrouped={isGrouped}
+                          onReplyJump={(replyToId) =>
+                            jumpToMessage(replyToId)
+                          }
+                          replyCount={replyCounts?.[message._id] ?? 0}
+                          onShowReplies={(replyToId) =>
+                            handleShowReplies(replyToId)
+                          }
+                        />
+                      </div>
                     </div>
                   );
                 })}
@@ -473,6 +640,8 @@ export function ChannelView({
               </div>
               <div className="px-4 py-2 max-h-[50vh] overflow-y-auto">
                 <ChatInput
+                  key={channelId}
+                  channelId={channelId}
                   placeholder={`Message ${channelName.length > 15 ? channelName.substring(0, 15) + "..." : "#" + channelName}`}
                   onSendMessage={(content, richContent, replyData) => {
                     handleSendMessage(content, richContent, replyData);
@@ -488,6 +657,8 @@ export function ChannelView({
           {!isMobile && (
             <div className="px-4 py-2">
               <ChatInput
+                key={channelId}
+                channelId={channelId}
                 placeholder={`Message ${channelName.length > 15 ? channelName.substring(0, 15) + "..." : "#" + channelName}`}
                 onSendMessage={handleSendMessage}
                 disabled={isSending}
@@ -495,6 +666,19 @@ export function ChannelView({
             </div>
           )}
         </footer>
+
+        {/* Channel details drawer */}
+        {isDetailsOpen && convexChannelId && workspaceId && (
+          <ChannelDetails
+            channelId={convexChannelId}
+            workspaceId={workspaceId as Id<"workspaces">}
+            onClose={() => setIsDetailsOpen(false)}
+            onJumpToMessage={(messageId) => {
+              setIsDetailsOpen(false);
+              jumpToMessage(messageId);
+            }}
+          />
+        )}
       </div>
     </ReplyProvider>
   );
