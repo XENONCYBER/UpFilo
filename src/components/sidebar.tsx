@@ -1,331 +1,292 @@
 "use client";
 
-import { useState } from "react";
-import { Input } from "@/components/ui/input";
-import { Image, Search, Plus, ChevronDown } from "lucide-react";
-import { WorkspaceUserSection } from "./workspace/workspace-user-section";
-import { ChannelGroup } from "./workspace/channel-group";
-import { ChannelItem } from "./workspace/channel-item";
-import { cn } from "@/lib/utils";
-import { useGetChannelsWithGroups } from "@/features/channels/api/use-get-channels-with-groups";
-import { useGetChannelGroups } from "@/features/channels/api/use-get-channel-groups";
-import { CreateChannelGroupModal } from "@/features/channels/components/create-channel-group-modal";
-import { Id } from "../../convex/_generated/dataModel";
-import { ActiveUsers } from "./workspace/active-users";
-import { useGetActiveUsersWithPresence } from "@/features/workspaces/api/use-get-active-users-with-presence";
-import { useUserSession } from "./user-session-provider";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  AtSign,
+  ChevronDown,
+  FolderPlus,
+  Files,
+  LayoutGrid,
+  LinkIcon,
+  LogOut,
+  Search,
+  Settings,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { LogoIcon } from "./logo";
+import { ThemeToggle } from "./theme-toggle";
+import { UserAvatar } from "./user-avatar";
+import { useUserSession } from "./user-session-provider";
+import { ChannelGroup, ChannelRow } from "./workspace/channel-group";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { CreateChannelGroupModal } from "@/features/channels/components/create-channel-group-modal";
+import { useGetActiveUsersWithPresence } from "@/features/workspaces/api/use-get-active-users-with-presence";
 import { useUpdateUserPresence } from "@/features/workspaces/api/use-update-user-presence";
+import type { Channel, ChannelTree } from "@/lib/channels";
+import { cn } from "@/lib/utils";
+import { Id } from "../../convex/_generated/dataModel";
+
+export type Section = "channel" | "files" | "mentions" | "settings";
 
 interface SidebarProps {
-  isOpen: boolean;
-  onToggle: () => void;
-  activeSection: string;
-  onSectionChange: (section: string) => void;
-  onChannelSelect?: (channelId: string, channelType: "group" | "user") => void;
-  workspaceId: Id<"workspaces">;
+  workspace: { _id: Id<"workspaces">; name: string };
+  tree: ChannelTree | undefined;
+  section: Section;
   selectedChannelId?: string;
-  onCollapseChange?: (collapsed: boolean) => void;
-  className?: string;
+  onSectionChange: (section: Section) => void;
+  onChannelSelect: (channel: Channel) => void;
+  onSearch: () => void;
 }
 
+export const copyInviteLink = async () => {
+  const url = `${window.location.origin}${window.location.pathname}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Invite link copied", {
+      description: "Anyone with the link can join.",
+    });
+  } catch {
+    toast.error("Copying is blocked by your browser.", { description: url });
+  }
+};
+
 export function Sidebar({
-  isOpen,
-  onToggle,
-  activeSection,
+  workspace,
+  tree,
+  section,
+  selectedChannelId,
   onSectionChange,
   onChannelSelect,
-  workspaceId,
-  selectedChannelId,
-  onCollapseChange,
-  className,
+  onSearch,
 }: SidebarProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [createGroupModalOpen, setCreateGroupModalOpen] = useState(false);
-  const [createUserModalOpen, setCreateUserModalOpen] = useState(false);
-  const [channelsExpanded, setChannelsExpanded] = useState(true);
-  const [dmsExpanded, setDmsExpanded] = useState(true);
-
-  const { userName, clearUserName } = useUserSession();
+  const [isMac, setIsMac] = useState(false);
+  useEffect(() => setIsMac(/Mac|iPhone|iPad/.test(navigator.userAgent)), []);
+  const [createOpen, setCreateOpen] = useState(false);
   const router = useRouter();
+  const { userName, clearUserName } = useUserSession();
   const { updatePresence } = useUpdateUserPresence();
+  const { data: activeUsers } = useGetActiveUsersWithPresence({
+    workspaceId: workspace._id,
+    timeWindow: 5 * 60 * 1000,
+  });
 
-  const handleLogout = async () => {
-    if (userName && workspaceId) {
-      try {
-        await updatePresence({ userName, workspaceId, status: "offline" });
-      } catch (error) {
-        console.error("Failed to update presence on logout:", error);
-      }
+  const others = (activeUsers ?? []).filter(
+    (user: { userName: string }) => user.userName !== userName
+  );
+  const activeChannel = section === "channel" ? selectedChannelId : undefined;
+
+  const leave = async () => {
+    if (userName) {
+      // Going offline is a courtesy. Leaving must work without it.
+      await updatePresence({
+        userName,
+        workspaceId: workspace._id,
+        status: "offline",
+      }).catch(() => {});
     }
-    clearUserName();
     router.push("/");
+    clearUserName(workspace._id, { keepShown: true });
   };
 
-  const { data: activeUsers, isLoading: activeUsersLoading } =
-    useGetActiveUsersWithPresence({ workspaceId, timeWindow: 5 * 60 * 1000 });
-
-  const { data: channelsWithGroups } = useGetChannelsWithGroups({
-    workspaceId,
-  });
-  const { data: groupChannelGroups } = useGetChannelGroups({
-    workspaceId,
-    type: "group",
-  });
-  const { data: userChannelGroups } = useGetChannelGroups({
-    workspaceId,
-    type: "user",
-  });
-
-  const handleChannelSelect = (channel: any) => {
-    onChannelSelect?.(channel._id || channel.id, channel.type);
-    onSectionChange("channels");
-  };
-
-  const transformGroupData = (groups: any[], type: "group" | "user") => {
-    if (!channelsWithGroups || !groups) return [];
-    return groups.map((group: any) => ({
-      id: group._id,
-      name: group.name,
-      type: group.type,
-      isExpanded: group.isExpanded || true,
-      channels: (
-        channelsWithGroups.groupedChannels.find(
-          (gc: any) => gc._id === group._id
-        )?.channels || []
-      ).map((channel: any) => ({
-        _id: channel._id,
-        name: channel.name,
-        type: channel.type,
-        subType: channel.subType,
-        isActive: channel._id === selectedChannelId,
-        description: channel.description || "",
-      })),
-    }));
-  };
-
-  const groupChannels = transformGroupData(groupChannelGroups || [], "group");
-  const userChannels = transformGroupData(userChannelGroups || [], "user");
-
-  const ungroupedChannels =
-    channelsWithGroups?.ungroupedChannels?.map((channel: any) => ({
-      id: channel._id,
-      name: channel.name,
-      type: channel.type,
-      subType: channel.subType,
-      isActive: channel._id === selectedChannelId,
-      description: channel.description || "",
-    })) || [];
-
-  const matchesSearch = (name: string) =>
-    !searchQuery.trim() ||
-    name.toLowerCase().includes(searchQuery.trim().toLowerCase());
+  const nav = [
+    { id: "files", label: "Files", icon: Files },
+    { id: "mentions", label: "Mentions and replies", icon: AtSign },
+  ] as const;
 
   return (
-    <>
-      <CreateChannelGroupModal
-        open={createGroupModalOpen}
-        onOpenChange={setCreateGroupModalOpen}
-        type="group"
-        workspaceId={workspaceId}
-      />
-      <CreateChannelGroupModal
-        open={createUserModalOpen}
-        onOpenChange={setCreateUserModalOpen}
-        type="user"
-        workspaceId={workspaceId}
-      />
+    <div className="flex h-full flex-col">
+      <div className="px-2 pt-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger className="flex h-11 w-full items-center gap-2.5 rounded-md px-2 text-left hover:bg-ink/[0.06] data-[state=open]:bg-ink/[0.06]">
+            <LogoIcon size={26} className="shrink-0" />
+            <span className="min-w-0 truncate text-[0.9375rem] font-bold tracking-[-0.01em]">
+              {workspace.name}
+            </span>
+            <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-fog" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            className="w-[var(--radix-dropdown-menu-trigger-width)]"
+          >
+            <DropdownMenuItem onSelect={copyInviteLink}>
+              <LinkIcon /> Copy invite link
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onSectionChange("settings")}>
+              <Settings /> Workspace settings
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/">
+                <LayoutGrid /> All workspaces
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
-      {!isOpen ? null : (
-        <aside
-          className={cn(
-            "flex h-full w-60 flex-col border-r border-line bg-wash",
-            className
-          )}
+        <button
+          type="button"
+          onClick={onSearch}
+          className="mt-1.5 flex h-10 w-full items-center gap-2 rounded-md bg-paper px-2.5 text-sm text-fog ring-1 ring-line transition-colors hover:text-ink hover:ring-fog/40 sm:h-9"
         >
-          <div className="p-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
-              <Input
-                placeholder="Search channels"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 bg-paper pl-9 text-sm"
-              />
+          <Search className="h-4 w-4" />
+          Search
+          <kbd className="ml-auto hidden font-sans text-xs text-fog md:block">
+            {isMac ? "⌘K" : "Ctrl K"}
+          </kbd>
+        </button>
+      </div>
+
+      <nav
+        aria-label="Workspace"
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-3"
+      >
+        <ul className="space-y-px">
+          {nav.map(({ id, label, icon: Icon }) => (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => onSectionChange(id)}
+                aria-current={section === id ? "page" : undefined}
+                className={cn(
+                  "flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150 sm:min-h-8",
+                  section === id
+                    ? "bg-brand font-semibold text-brand-ink"
+                    : "font-medium text-fog hover:bg-ink/[0.06] hover:text-ink"
+                )}
+              >
+                <Icon className="h-4 w-4 opacity-75" />
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-5 flex items-center justify-between pl-2 pr-0.5">
+          <h2 className="text-sm font-bold">Channels</h2>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="icon-btn hover:bg-ink/[0.07] sm:!h-7 sm:!w-7"
+            title="New folder"
+            aria-label="New folder"
+          >
+            <FolderPlus className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-1 space-y-1">
+          {tree === undefined ? (
+            <div className="space-y-2.5 px-2 pt-1">
+              <div className="skeleton h-4 w-24" />
+              <div className="skeleton h-4 w-36" />
+              <div className="skeleton h-4 w-32" />
             </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-2 pb-3 custom-scrollbar">
-            <button
-              onClick={() => onSectionChange("mediaGallery")}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm",
-                activeSection === "mediaGallery"
-                  ? "bg-brand-soft font-medium text-ink"
-                  : "text-fog hover:bg-brand-soft/60 hover:text-ink"
+          ) : (
+            <>
+              {tree.ungroupedChannels.length > 0 && (
+                <ul className="space-y-px">
+                  {tree.ungroupedChannels.map((channel) => (
+                    <ChannelRow
+                      key={channel._id}
+                      channel={channel}
+                      isActive={channel._id === activeChannel}
+                      onSelect={() => onChannelSelect(channel)}
+                    />
+                  ))}
+                </ul>
               )}
-            >
-              <Image className="h-4 w-4 shrink-0" />
-              <span>Media gallery</span>
-            </button>
-
-            <div className="pt-4">
-              <div className="group flex w-full items-center justify-between px-2.5 py-1">
-                <button
-                  onClick={() => setChannelsExpanded(!channelsExpanded)}
-                  className="flex items-center gap-1.5 text-[13px] font-medium text-fog"
-                >
-                  Channels
-                  <ChevronDown
-                    className={cn(
-                      "h-3.5 w-3.5 transition-transform",
-                      !channelsExpanded && "-rotate-90"
-                    )}
+              {[...tree.groupedChannels]
+                .sort(
+                  (a, b) =>
+                    Number(a.type === "user") - Number(b.type === "user")
+                )
+                .map((folder) => (
+                  <ChannelGroup
+                    key={folder._id}
+                    folder={folder}
+                    workspaceId={workspace._id}
+                    selectedChannelId={activeChannel}
+                    onSelect={onChannelSelect}
                   />
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCreateGroupModalOpen(true);
-                  }}
-                  className="rounded-md p-1 text-fog opacity-0 hover:bg-paper hover:text-ink group-hover:opacity-100"
-                  title="Add channel"
-                  aria-label="Add channel"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                ))}
+              {tree.groupedChannels.length === 0 &&
+                tree.ungroupedChannels.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(true)}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-brand-deep hover:bg-brand-soft"
+                  >
+                    <FolderPlus className="h-4 w-4" /> Create the first folder
+                  </button>
+                )}
+            </>
+          )}
+        </div>
 
-              {channelsExpanded && (
-                <div className="mt-1 space-y-px">
-                  {groupChannels
-                    .filter((g) => matchesSearch(g.name))
-                    .map((group) => (
-                      <ChannelGroup
-                        key={group.id}
-                        id={group.id}
-                        name={group.name}
-                        channels={group.channels.filter((c: any) =>
-                          matchesSearch(c.name)
-                        )}
-                        type={group.type}
-                        isExpanded={group.isExpanded}
-                        onChannelSelect={handleChannelSelect}
-                      />
-                    ))}
-                  {ungroupedChannels
-                    .filter(
-                      (channel) =>
-                        channel.type === "group" &&
-                        matchesSearch(channel.name)
-                    )
-                    .map((channel) => (
-                      <ChannelItem
-                        key={channel.id}
-                        channel={{
-                          id: channel.id,
-                          name: channel.name,
-                          type: channel.subType as any,
-                          isActive: channel.isActive,
-                          description: channel.description,
-                        }}
-                        onClick={() => handleChannelSelect(channel)}
-                      />
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <div className="pt-4">
-              <div className="group flex w-full items-center justify-between px-2.5 py-1">
-                <button
-                  onClick={() => setDmsExpanded(!dmsExpanded)}
-                  className="flex items-center gap-1.5 text-[13px] font-medium text-fog"
+        {others.length > 0 && (
+          <div className="mt-6 px-2">
+            <h2 className="text-sm font-bold">Here now</h2>
+            <ul className="mt-2.5 space-y-2.5">
+              {others.map((user: any) => (
+                <li
+                  key={user.userName}
+                  className="flex items-center gap-2.5 text-sm font-medium"
                 >
-                  People
-                  <ChevronDown
-                    className={cn(
-                      "h-3.5 w-3.5 transition-transform",
-                      !dmsExpanded && "-rotate-90"
-                    )}
+                  <UserAvatar
+                    name={user.userName}
+                    size="sm"
+                    status={user.status}
+                    ring="ring-shell"
                   />
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCreateUserModalOpen(true);
-                  }}
-                  className="rounded-md p-1 text-fog opacity-0 hover:bg-paper hover:text-ink group-hover:opacity-100"
-                  title="Add person"
-                  aria-label="Add person"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {dmsExpanded && (
-                <div className="mt-1 space-y-px">
-                  {userChannels
-                    .filter((g) => matchesSearch(g.name))
-                    .map((group) => (
-                      <ChannelGroup
-                        key={group.id}
-                        id={group.id}
-                        name={group.name}
-                        channels={group.channels.filter((c: any) =>
-                          matchesSearch(c.name)
-                        )}
-                        type={group.type}
-                        isExpanded={group.isExpanded}
-                        onChannelSelect={handleChannelSelect}
-                      />
-                    ))}
-                  {ungroupedChannels
-                    .filter(
-                      (channel) =>
-                        channel.type === "user" &&
-                        matchesSearch(channel.name)
-                    )
-                    .map((channel) => (
-                      <ChannelItem
-                        key={channel.id}
-                        channel={{
-                          id: channel.id,
-                          name: channel.name,
-                          type: channel.subType as any,
-                          isActive: channel.isActive,
-                          description: channel.description,
-                        }}
-                        onClick={() => handleChannelSelect(channel)}
-                      />
-                    ))}
-                </div>
-              )}
-            </div>
-
-            {!activeUsersLoading && activeUsers && activeUsers.length > 0 && (
-              <div className="pt-4">
-                <div className="px-2.5 py-1">
-                  <span className="text-[13px] font-medium text-fog">
-                    Here now ({activeUsers.length})
-                  </span>
-                </div>
-                <div className="mt-1">
-                  <ActiveUsers users={activeUsers} />
-                </div>
-              </div>
-            )}
+                  <span className="truncate">{user.userName}</span>
+                  {user.status === "away" && (
+                    <span className="ml-auto text-xs font-normal text-fog">
+                      Away
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
+        )}
+      </nav>
 
-          <div className="border-t border-line bg-paper p-2">
-            <WorkspaceUserSection
-              userName={userName || "Guest"}
-              isCollapsed={false}
-              onLogout={handleLogout}
-            />
-          </div>
-        </aside>
-      )}
-    </>
+      <div className="flex items-center gap-1 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+        <UserAvatar
+          name={userName ?? "?"}
+          size="sm"
+          status="online"
+          ring="ring-shell"
+        />
+        <p className="ml-1.5 min-w-0 flex-1 truncate text-sm font-semibold">
+          {userName}
+        </p>
+        <ThemeToggle className="hover:bg-ink/[0.07]" />
+        <button
+          type="button"
+          onClick={leave}
+          className="icon-btn hover:bg-ink/[0.07]"
+          title="Leave and change name"
+          aria-label="Leave workspace"
+        >
+          <LogOut className="h-4 w-4" />
+        </button>
+      </div>
+
+      <CreateChannelGroupModal
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        workspaceId={workspace._id}
+      />
+    </div>
   );
 }

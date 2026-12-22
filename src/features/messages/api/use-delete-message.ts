@@ -1,3 +1,4 @@
+import { toUserError } from "../../shared/api/user-error";
 import { useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
@@ -37,6 +38,7 @@ export const useDeleteMessage = () => {
         setStatus("success");
         return response;
       } catch (error) {
+        toUserError(error);
         setError(error as Error);
         setStatus("error");
         throw error;

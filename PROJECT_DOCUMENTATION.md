@@ -52,9 +52,9 @@ The repository also contains a standalone Python security module under `security
 | Styling | Tailwind CSS |
 | UI primitives | Local `src/components/ui` components with Radix UI dependencies |
 | Rich text editor | Quill |
-| Client state | Jotai and React state |
+| Client state | React state |
 | Theme handling | `next-themes` |
-| Icons | `lucide-react`, `react-icons` |
+| Icons | `lucide-react` |
 | Notifications | `sonner` |
 | Standalone crypto demo | Python with `pycryptodome` |
 
@@ -214,7 +214,7 @@ Commands defined in `package.json`:
 | `npm run convex:dev` | `npx convex dev` | Starts Convex development workflow. |
 | `npm run build` | `next build` | Builds the Next.js application. |
 | `npm run start` | `next start` | Starts the built Next.js production server. |
-| `npm run lint` | `next lint` | Runs Next.js linting. |
+| `npm run lint` | `eslint .` | Runs ESLint (`eslint.config.mjs`). |
 
 ## 8. Application Architecture
 
@@ -264,17 +264,17 @@ flowchart TD
   NextApp --> Providers["Global Providers"]
   Providers --> Theme["ThemeProvider"]
   Providers --> ConvexProvider["ConvexClientProvider"]
-  Providers --> Jotai["JotaiProvider"]
   Providers --> Session["UserSessionProvider"]
 
   NextApp --> Home["Home Page: src/app/(main)/page.tsx"]
   NextApp --> WorkspaceRoute["Workspace Route: src/app/[workspaceId]/page.tsx"]
 
   WorkspaceRoute --> WorkspaceLayout["WorkspaceLayout"]
-  WorkspaceLayout --> WorkspaceHeader["WorkspaceHeader"]
   WorkspaceLayout --> Sidebar["Sidebar"]
   WorkspaceLayout --> ChannelView["ChannelView"]
   WorkspaceLayout --> MediaGallery["MediaGallery"]
+  WorkspaceLayout --> MentionsView["MentionsView"]
+  WorkspaceLayout --> WorkspaceSettings["WorkspaceSettings"]
   WorkspaceLayout --> SearchModal["SearchModal"]
 
   Sidebar --> ChannelGroupsUI["Channel Groups and Channel Items"]
@@ -472,7 +472,6 @@ It configures:
 - App icons and web manifest
 - `ThemeProvider`
 - `ConvexClientProvider`
-- `JotaiProvider`
 - `UserSessionProvider`
 - `Toaster`
 
@@ -482,10 +481,9 @@ Provider responsibilities:
 | -------- | ---- | -------------- |
 | `ThemeProvider` | `src/components/theme-provider.tsx` | Applies light/dark theme behavior. |
 | `ConvexClientProvider` | `src/components/convex-client-provider.tsx` | Creates and provides `ConvexReactClient` using `NEXT_PUBLIC_CONVEX_URL`. |
-| `JotaiProvider` | `src/components/jotai-provider.tsx` | Provides Jotai state context. |
 | `UserSessionProvider` | `src/components/user-session-provider.tsx` | Stores per-workspace display names in browser session storage. |
 
-If `NEXT_PUBLIC_CONVEX_URL` is missing or invalid, `ConvexClientProvider` renders children without the Convex provider and logs a warning. The app UI may render, but Convex-backed data operations require a valid Convex configuration.
+If `NEXT_PUBLIC_CONVEX_URL` is missing or invalid, `ConvexClientProvider` shows a setup message instead of the app.
 
 ## 13. Data Model
 
@@ -749,24 +747,22 @@ Responsibilities:
 - Updates user presence when the user joins, leaves, changes visibility, or selects a channel.
 - Renders one of the workspace sections:
   - channels
-  - media gallery
-  - profile placeholder
-  - notifications placeholder
-  - settings placeholder
+  - files (`src/components/media-gallery.tsx`)
+  - mentions and replies (`src/components/mentions-view.tsx`)
+  - workspace settings (`src/components/workspace-settings.tsx`)
+- Keeps the open channel in the `?channel=` URL parameter.
+- Shows a "not found" page for unknown workspace links.
 - Opens global search modal with keyboard shortcut `Ctrl+K` or `Cmd+K`.
 - Handles search result navigation and message highlighting.
 
 Header:
 
-- `src/components/WorkspaceHeader.tsx`
+- `src/components/panel-header.tsx`
 
 Responsibilities:
 
-- Displays workspace name and logo.
-- Provides mobile menu toggle.
-- Provides desktop sidebar collapse toggle.
-- Opens global search.
-- Displays theme toggle.
+- Displays the title of the open section and its actions.
+- Opens the sidebar drawer on phones and collapses the sidebar on larger screens.
 
 Sidebar:
 
@@ -774,7 +770,7 @@ Sidebar:
 
 Responsibilities:
 
-- Displays media gallery navigation.
+- Displays the workspace menu, search, files, and mentions navigation.
 - Displays grouped workspace channels.
 - Displays user channel groups.
 - Opens create group/user group modals.
@@ -792,9 +788,10 @@ Main files:
 | `src/components/workspace/editor.tsx` | Quill editor setup, formatting toolbar, mentions, link insertion, drag/drop attachments. |
 | `src/components/workspace/message-bubble.tsx` | Message rendering, rich content rendering, attachments, replies, edit/delete actions. |
 | `src/components/ReplyProvider.tsx` | Reply state provider. |
-| `src/components/ReplyPreview.tsx` | Reply preview above message input. |
-| `src/components/workspace/mentions.tsx` | Mention parsing/rendering helpers. |
-| `src/lib/mention-module.ts` | Custom Quill mention module registration. |
+| `src/components/workspace/attachment-tray.tsx` | Files waiting in the composer, with upload progress and errors. |
+| `src/components/workspace/message-content.tsx` | Renders a stored Quill Delta as React elements. |
+| `src/components/files/` | File glyphs, message attachments, and the file viewer. |
+| `src/lib/mention-module.ts` | Mention parsing and the composer's mention menu. |
 
 Message send flow:
 
@@ -802,7 +799,7 @@ Message send flow:
 2. Editor serializes content as Quill Delta JSON.
 3. `ChatInput` extracts plain text.
 4. `ChatInput` parses mentions.
-5. If files are attached, files are uploaded through `uploadFiles`.
+5. If files are attached, files are uploaded through `uploadFiles`. If any of them fails, nothing is sent: the text and files stay in the composer, and sending again uploads only what is missing.
 6. Uploaded file metadata is added to `richContent.attachments`.
 7. Reply metadata is included if replying to a message.
 8. `useSendMessage` calls `api.messages.sendMessage`.
@@ -948,16 +945,14 @@ Main styling files:
 - `tailwind.config.ts`
 - `components.json`
 
-The application uses Tailwind CSS with a custom design system that includes:
+Colors are CSS variables in `globals.css`, with a light and a dark value each, and are exposed to Tailwind by role:
 
-- neomorphic surfaces
-- glass-like backgrounds
-- dark mode defaults
-- GitHub-inspired dark theme colors
-- custom utility classes
-- custom scrollbar styling
-- Quill editor styling
-- animation utilities
+- `shell` is the ground, `paper` the working panel, `raised` anything floating, `wash` a hover or inset area
+- `ink`, `fog`, and `line` are text, secondary text, and borders
+- `brand` is the only accent; `danger` is for errors and destructive actions
+- `kind-*` colors identify file types in `FileGlyph`
+
+The theme follows the system setting until someone switches it.
 
 Reusable UI primitives live under:
 
@@ -970,9 +965,7 @@ Examples:
 - `button.tsx`
 - `input.tsx`
 - `dialog.tsx`
-- `alert-dialog.tsx`
 - `dropdown-menu.tsx`
-- `scroll-area.tsx`
 - `tabs.tsx`
 - `textarea.tsx`
 - `sonner.tsx`

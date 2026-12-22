@@ -6,10 +6,12 @@ export function useGetWorkspaceMedia({
   workspaceId,
   mediaType = "all",
   limit,
+  excludeChannelIds,
 }: {
   workspaceId: Id<"workspaces"> | null;
   mediaType?: "all" | "images" | "videos" | "audio" | "documents";
   limit?: number;
+  excludeChannelIds?: Id<"channels">[];
 }) {
   return useQuery(
     api.messages.getWorkspaceMedia,
@@ -18,6 +20,7 @@ export function useGetWorkspaceMedia({
           workspaceId,
           mediaType,
           limit,
+          excludeChannelIds,
         }
       : "skip"
   );
@@ -25,14 +28,17 @@ export function useGetWorkspaceMedia({
 
 export function useGetWorkspaceMediaStats({
   workspaceId,
+  excludeChannelIds,
 }: {
   workspaceId: Id<"workspaces"> | null;
+  excludeChannelIds?: Id<"channels">[];
 }) {
   return useQuery(
     api.messages.getWorkspaceMediaStats,
     workspaceId
       ? {
           workspaceId,
+          excludeChannelIds,
         }
       : "skip"
   );

@@ -1,5 +1,19 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+
+function normalizeGroupName(raw: string) {
+    const name = raw.trim();
+    if (!name) throw new ConvexError("Group name is required");
+    if (name.length > 80) throw new ConvexError("Group name must be 80 characters or fewer");
+    return name;
+}
+
+// Passwords are checked on the server only; never send them to clients.
+const toPublic = ({ password, ...group }: Doc<"channelGroups">) => ({
+    ...group,
+    hasPassword: !!password,
+});
 
 // Get all channel groups for a workspace
 export const getChannelGroups = query({
@@ -16,14 +30,14 @@ export const getChannelGroups = query({
                 )
                 .order("asc")
                 .collect();
-            return groups.sort((a, b) => a.order - b.order);
+            return groups.sort((a, b) => a.order - b.order).map(toPublic);
         } else {
             const groups = await ctx.db
                 .query("channelGroups")
                 .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
                 .order("asc")
                 .collect();
-            return groups.sort((a, b) => a.order - b.order);
+            return groups.sort((a, b) => a.order - b.order).map(toPublic);
         }
     },
 });
@@ -38,20 +52,24 @@ export const createChannelGroup = mutation({
         password: v.optional(v.string()), // Only for type: "user"
     },
     handler: async (ctx, args) => {
-        // Get the highest order for this workspace and type
+        const name = normalizeGroupName(args.name);
+        if (!(await ctx.db.get(args.workspaceId))) {
+            throw new ConvexError("Workspace not found");
+        }
+
+        // Next position after the highest order (groups can be reordered)
         const existingGroups = await ctx.db
             .query("channelGroups")
             .withIndex("by_workspace_id_and_type", (q) => 
                 q.eq("workspaceId", args.workspaceId).eq("type", args.type)
             )
-            .order("desc")
-            .first();
+            .collect();
 
-        const order = existingGroups ? existingGroups.order + 1 : 0;
+        const order = existingGroups.reduce((max, g) => Math.max(max, g.order + 1), 0);
         const now = Date.now();
 
         const groupData: any = {
-            name: args.name,
+            name,
             workspaceId: args.workspaceId,
             type: args.type,
             isExpanded: args.isExpanded ?? true,
@@ -77,12 +95,16 @@ export const updateChannelGroup = mutation({
         password: v.optional(v.string()), // Only for type: "user"
     },
     handler: async (ctx, args) => {
+        if (!(await ctx.db.get(args.groupId))) {
+            throw new ConvexError("Channel group not found");
+        }
+
         const updates: any = {
             updatedAt: Date.now(),
         };
 
         if (args.name !== undefined) {
-            updates.name = args.name;
+            updates.name = normalizeGroupName(args.name);
         }
 
         if (args.isExpanded !== undefined) {
@@ -105,15 +127,7 @@ export const verifyUserGroupPassword = mutation({
     },
     handler: async (ctx, args) => {
         const group = await ctx.db.get(args.groupId);
-        
-        // Debug logging
-        console.log("Group found:", !!group);
-        console.log("Group type:", group?.type);
-        console.log("Has password:", !!group?.password);
-        console.log("Stored password:", group?.password);
-        console.log("Input password:", args.password);
-        console.log("Passwords match:", group?.password?.trim() === args.password.trim());
-        
+
         if (!group || group.type !== "user" || !group.password) return false;
         return group.password.trim() === args.password.trim();
     },
@@ -127,7 +141,7 @@ export const deleteChannelGroup = mutation({
     handler: async (ctx, args) => {
         const group = await ctx.db.get(args.groupId);
         if (!group) {
-            throw new Error("Channel group not found");
+            throw new ConvexError("Channel group not found");
         }
 
         // Get all channels in this group
@@ -195,6 +209,7 @@ export const reorderChannelGroups = mutation({
         const now = Date.now();
         
         for (const { groupId, order } of args.groupOrders) {
+            if (!(await ctx.db.get(groupId))) continue; // deleted meanwhile
             await ctx.db.patch(groupId, {
                 order,
                 updatedAt: now,

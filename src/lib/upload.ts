@@ -1,4 +1,13 @@
-// Upload utility functions for handling multiple file uploads with Backblaze B2
+// Browser-side uploads: straight to Backblaze B2 with a presigned URL, falling
+// back to the /api/uploadFile proxy when direct upload cannot work.
+import {
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILE_SIZE_MB,
+  getExtension,
+  resolveMimeType,
+} from './storage-names';
+
+export { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB };
 
 export interface UploadedFile {
   id: string;
@@ -15,204 +24,346 @@ export interface UploadProgress {
   error?: string;
 }
 
+export interface UploadFailure {
+  file: File;
+  error: string;
+}
+
+export interface UploadResult {
+  uploaded: UploadedFile[];
+  failed: UploadFailure[];
+}
+
+const CONCURRENCY = 3;
+const MAX_ATTEMPTS = 3;
+// Give up on a request that reports no progress for this long.
+const STALL_TIMEOUT_MS = 120_000;
+
+// Remembered for the page session once direct upload is known not to work.
+let preferProxy = false;
+
+class UploadError extends Error {
+  constructor(message: string, readonly retryable = false) {
+    super(message);
+  }
+}
+
+const isRetryableStatus = (status: number) =>
+  status === 408 || status === 429 || status >= 500;
+
+const cancelled = (file: File) => new UploadError(`Upload of "${file.name}" was cancelled.`);
+
+const networkError = (file: File) =>
+  new UploadError(
+    `"${file.name}" could not be uploaded: the connection failed. Check your network and try again.`,
+    true
+  );
+
+function parseJson(text: string): Record<string, any> {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function httpError(file: File, status: number, serverMessage?: string): UploadError {
+  if (status === 413) {
+    const size = (file.size / 1024 / 1024).toFixed(1);
+    return new UploadError(
+      `"${file.name}" (${size} MB) is over this server's upload limit. ` +
+        'Whoever runs it can allow bigger files by turning on direct uploads (see "Upload storage setup" in the README).'
+    );
+  }
+  const reason = serverMessage || `the server answered ${status}`;
+  const fix = isRetryableStatus(status)
+    ? 'Try again in a moment.'
+    : 'Try again, and tell your administrator if it keeps failing.';
+  return new UploadError(
+    `"${file.name}" could not be uploaded: ${reason.replace(/\.$/, '')}. ${fix}`,
+    isRetryableStatus(status)
+  );
+}
+
+interface XhrResult {
+  status: number; // 0 means a network-level failure
+  text: string;
+  sentBytes: boolean;
+}
+
+function sendXhr(
+  method: string,
+  url: string,
+  body: XMLHttpRequestBodyInit,
+  headers: Record<string, string>,
+  onPercent: (percent: number) => void,
+  signal: AbortSignal | undefined,
+  file: File
+): Promise<XhrResult> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(cancelled(file));
+
+    const xhr = new XMLHttpRequest();
+    let sentBytes = false;
+    let stalled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, STALL_TIMEOUT_MS);
+    };
+    const abort = () => xhr.abort();
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    };
+
+    xhr.open(method, url);
+    for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
+    xhr.upload.onprogress = (event) => {
+      arm();
+      if (event.loaded > 0) sentBytes = true;
+      if (event.lengthComputable && event.total > 0) {
+        onPercent(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      finish();
+      resolve({ status: xhr.status, text: xhr.responseText, sentBytes });
+    };
+    xhr.onerror = () => {
+      finish();
+      resolve({ status: 0, text: '', sentBytes });
+    };
+    xhr.onabort = () => {
+      finish();
+      reject(stalled ? networkError(file) : cancelled(file));
+    };
+    signal?.addEventListener('abort', abort);
+    arm();
+    xhr.send(body);
+  });
+}
+
+type Attempt = (
+  file: File,
+  onPercent: (percent: number) => void,
+  signal?: AbortSignal
+) => Promise<UploadedFile>;
+
+const uploadViaProxy: Attempt = async (file, onPercent, signal) => {
+  const form = new FormData();
+  form.append('file', file);
+  const result = await sendXhr('POST', '/api/uploadFile', form, {}, onPercent, signal, file);
+  if (result.status === 0) throw networkError(file);
+
+  // The server answered, so the network is fine and the fallback is justified.
+  // A 413 means this route cannot take large files: try direct again next time.
+  preferProxy = result.status !== 413;
+
+  const body = parseJson(result.text);
+  if (result.status < 200 || result.status >= 300) {
+    throw httpError(file, result.status, body.error);
+  }
+  if (!body.url) throw httpError(file, 502, 'the server sent an invalid reply');
+  return { id: body.id, name: body.name, size: body.size, type: body.type, url: body.url };
+};
+
+const uploadOnce: Attempt = async (file, onPercent, signal) => {
+  if (preferProxy) return uploadViaProxy(file, onPercent, signal);
+
+  let response: Response;
+  try {
+    response = await fetch('/api/uploadUrl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: file.name,
+        type: resolveMimeType(file.name, file.type),
+        size: file.size,
+      }),
+      signal,
+    });
+  } catch {
+    throw signal?.aborted ? cancelled(file) : networkError(file);
+  }
+  const ticket = parseJson(await response.text().catch(() => ''));
+
+  if (ticket.code === 'DIRECT_UPLOAD_UNAVAILABLE' || response.status === 404) {
+    preferProxy = true;
+    return uploadViaProxy(file, onPercent, signal);
+  }
+  if (!response.ok) throw httpError(file, response.status, ticket.error);
+  if (!ticket.uploadUrl) throw httpError(file, 502, 'the server sent an invalid reply');
+
+  const result = await sendXhr(
+    'PUT',
+    ticket.uploadUrl,
+    file,
+    ticket.headers ?? {},
+    onPercent,
+    signal,
+    file
+  );
+  if (result.status === 0) {
+    // Nothing was sent: most likely the bucket has no CORS rule for this site.
+    if (!result.sentBytes) return uploadViaProxy(file, onPercent, signal);
+    throw networkError(file);
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw httpError(file, result.status, `storage rejected the upload (${result.status})`);
+  }
+  return {
+    id: ticket.storageName,
+    name: ticket.name,
+    size: ticket.size,
+    type: ticket.type,
+    url: ticket.url,
+  };
+};
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done);
+  });
+}
+
+async function uploadWithRetry(
+  file: File,
+  onPercent: (percent: number) => void,
+  signal?: AbortSignal
+): Promise<UploadedFile> {
+  if (file.size === 0) {
+    throw new UploadError(`"${file.name}" is empty. Choose a file that has some content.`);
+  }
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    throw new UploadError(
+      `"${file.name}" is ${(file.size / 1024 / 1024).toFixed(1)} MB. Files must be ${MAX_FILE_SIZE_MB} MB or smaller; compress or split it.`
+    );
+  }
+  for (let attempt = 1; ; attempt++) {
+    if (signal?.aborted) throw cancelled(file);
+    try {
+      return await uploadOnce(file, onPercent, signal);
+    } catch (error) {
+      if (!(error instanceof UploadError) || !error.retryable || attempt >= MAX_ATTEMPTS) {
+        throw error;
+      }
+      onPercent(0);
+      await sleep(500 * 2 ** (attempt - 1) + Math.random() * 250, signal);
+    }
+  }
+}
+
+// Never rejects because of one file: failures are listed in `failed`.
 export const uploadFiles = async (
   files: File[],
-  onProgress?: (progress: UploadProgress[]) => void
-): Promise<UploadedFile[]> => {
-  const uploadProgress: UploadProgress[] = files.map(file => ({
-    file,
-    progress: 0,
-    status: 'pending'
-  }));
+  onProgress?: (p: UploadProgress[]) => void,
+  options?: { signal?: AbortSignal }
+): Promise<UploadResult> => {
+  const state: UploadProgress[] = files.map((file) => ({ file, progress: 0, status: 'pending' }));
+  const results: (UploadedFile | undefined)[] = new Array(files.length);
+  const emit = () => onProgress?.(state.map((item) => ({ ...item })));
+  const update = (index: number, patch: Partial<UploadProgress>) => {
+    state[index] = { ...state[index], ...patch };
+    emit();
+  };
+  emit();
 
-  const uploadPromises = files.map(async (file, index) => {
-    return new Promise<UploadedFile>((resolve, reject) => {
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const index = next++;
+      const file = files[index];
       try {
-        // Update status to uploading
-        uploadProgress[index].status = 'uploading';
-        onProgress?.(uploadProgress);
-
-        const formData = new FormData();
-        formData.append('file', file);
-
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/uploadFile');
-        xhr.responseType = 'json';
-
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const percent = Math.round((event.loaded / event.total) * 100);
-            uploadProgress[index].progress = percent;
-            console.log(`Upload progress for ${file.name}: ${percent}%`);
-            onProgress?.(uploadProgress);
-          }
-        };
-
-        xhr.onloadstart = () => {
-          console.log(`Upload started for ${file.name}`);
-          uploadProgress[index].status = 'uploading';
-          uploadProgress[index].progress = 0;
-          onProgress?.(uploadProgress);
-        };
-
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const percent = Math.round((event.loaded / event.total) * 100);
-            uploadProgress[index].progress = percent;
-            onProgress?.(uploadProgress);
-          }
-        };
-
-        xhr.onloadstart = () => {
-          uploadProgress[index].status = 'uploading';
-          uploadProgress[index].progress = 0;
-          onProgress?.(uploadProgress);
-        };
-
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            const result = xhr.response ?? JSON.parse(xhr.responseText || '{}');
-            uploadProgress[index].status = 'completed';
-            uploadProgress[index].progress = 100;
-            onProgress?.(uploadProgress);
-            resolve({
-              id: result.id,
-              name: result.name,
-              size: result.size,
-              type: result.type,
-              url: result.url,
-            });
-          } else {
-            const body = (xhr.response ?? {}) as { error?: string; details?: string };
-            const errorMessage =
-              body.error && body.details && body.details !== body.error
-                ? `${body.error}: ${body.details}`
-                : body.error || body.details || `Failed to upload ${file.name}`;
-            uploadProgress[index].status = 'error';
-            uploadProgress[index].error = errorMessage;
-            onProgress?.(uploadProgress);
-            reject(new Error(errorMessage));
-          }
-        };
-
-        xhr.onerror = () => {
-          const errorMessage = `Network error while uploading ${file.name}`;
-          uploadProgress[index].status = 'error';
-          uploadProgress[index].error = errorMessage;
-          onProgress?.(uploadProgress);
-          reject(new Error(errorMessage));
-        };
-
-        xhr.onabort = () => {
-          const errorMessage = `Upload aborted for ${file.name}`;
-          uploadProgress[index].status = 'error';
-          uploadProgress[index].error = errorMessage;
-          onProgress?.(uploadProgress);
-          reject(new Error(errorMessage));
-        };
-
-        xhr.send(formData);
+        update(index, { status: 'uploading' });
+        results[index] = await uploadWithRetry(
+          file,
+          (progress) => update(index, { progress }),
+          options?.signal
+        );
+        update(index, { status: 'completed', progress: 100 });
       } catch (error) {
-        uploadProgress[index].status = 'error';
-        uploadProgress[index].error = error instanceof Error ? error.message : 'Upload failed';
-        onProgress?.(uploadProgress);
-        reject(error as any);
+        const message =
+          error instanceof UploadError
+            ? error.message
+            : `"${file.name}" could not be uploaded. Try again.`;
+        update(index, { status: 'error', error: message });
       }
-    });
-  });
-
-  return Promise.all(uploadPromises);
-};
-
-export const uploadSingleFile = async (file: File): Promise<UploadedFile> => {
-  const results = await uploadFiles([file]);
-  return results[0];
-};
-
-export const deleteFile = async (fileId: string, fileName: string): Promise<boolean> => {
-  try {
-    const response = await fetch('/api/uploadFile', {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ fileId, fileName }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to delete file');
     }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, worker));
 
-    return true;
-  } catch (error) {
-    console.error('Delete file error:', error);
-    return false;
-  }
+  return {
+    uploaded: results.filter((file): file is UploadedFile => file !== undefined),
+    failed: state
+      .filter((item) => item.status === 'error')
+      .map((item) => ({ file: item.file, error: item.error! })),
+  };
 };
 
 export const formatFileSize = (bytes: number): string => {
-  if (bytes === 0) return '0 Bytes';
-  const k = 1024;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log2(bytes) / 10));
+  const value = bytes / 1024 ** i;
+  // One decimal is enough, and only while it still says something.
+  return `${value < 10 ? Math.round(value * 10) / 10 : Math.round(value)} ${units[i]}`;
 };
 
-export const getFileTypeIcon = (type: string): string => {
-  if (type.startsWith('image/')) return '🖼️';
-  if (type.startsWith('video/')) return '🎥';
-  if (type.startsWith('audio/')) return '🎵';
-  if (type.includes('pdf')) return '📄';
-  if (type.includes('document') || type.includes('word')) return '📝';
-  if (type.includes('spreadsheet') || type.includes('excel')) return '📊';
-  if (type.includes('presentation') || type.includes('powerpoint')) return '📈';
-  return '📎';
-};
+export const isImageFile = (type?: string): boolean => !!type?.startsWith('image/');
 
-export const isImageFile = (type: string): boolean => {
-  return type.startsWith('image/');
-};
+export const isVideoFile = (type?: string): boolean => !!type?.startsWith('video/');
 
-export const isVideoFile = (type: string): boolean => {
-  return type.startsWith('video/');
-};
+export const isAudioFile = (type?: string): boolean => !!type?.startsWith('audio/');
 
-export const isAudioFile = (type: string): boolean => {
-  return type.startsWith('audio/');
-};
+export const isPDFFile = (type?: string, name?: string): boolean =>
+  type === 'application/pdf' || getExtension(name) === 'pdf';
 
-export const isPDFFile = (type: string, name?: string): boolean => {
-  return type === 'application/pdf' || name?.toLowerCase().endsWith('.pdf') || false;
-};
-
-export const isTextFile = (type: string, name?: string): boolean => {
-  if (type.startsWith('text/')) return true;
+export const isTextFile = (type?: string, name?: string): boolean => {
+  if (type?.startsWith('text/')) return true;
   if (type === 'application/json' || type === 'application/xml') return true;
-  
-  const textExtensions = ['.txt', '.md', '.json', '.xml', '.csv'];
-  if (name) {
-    const lowerName = name.toLowerCase();
-    return textExtensions.some(ext => lowerName.endsWith(ext));
-  }
-  
-  return false;
+  return ['txt', 'md', 'json', 'xml', 'csv'].includes(getExtension(name));
 };
 
-export const MAX_FILE_SIZE_MB = 100;
-export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'code' | 'file';
 
-export const validateFileSize = (file: File, maxSizeMB = MAX_FILE_SIZE_MB): boolean => {
-  const maxSizeBytes = maxSizeMB * 1024 * 1024;
-  return file.size <= maxSizeBytes;
+const CODE_EXTENSIONS = new Set(
+  'js jsx mjs cjs ts tsx py java c h cpp hpp cs go rs rb php swift kt sh ps1 sql html htm css scss json xml yml yaml toml'.split(' ')
+);
+const ARCHIVE_EXTENSIONS = new Set('zip rar 7z tar gz tgz bz2 xz'.split(' '));
+const ARCHIVE_TYPE = /^application\/(zip|gzip|x-tar|vnd\.rar|x-rar-compressed|x-7z-compressed|x-zip-compressed|x-bzip2?|x-xz)$/;
+
+export const getFileKind = (type?: string, name?: string): FileKind => {
+  const ext = getExtension(name);
+  // Windows reports TypeScript sources as MPEG transport streams.
+  if ((ext === 'ts' || ext === 'tsx') && type === 'video/mp2t') return 'code';
+  const mime = resolveMimeType(name ?? '', type);
+  if (isImageFile(mime)) return 'image';
+  if (isVideoFile(mime)) return 'video';
+  if (isAudioFile(mime)) return 'audio';
+  if (mime === 'application/pdf') return 'pdf';
+  if (ARCHIVE_EXTENSIONS.has(ext) || ARCHIVE_TYPE.test(mime)) return 'archive';
+  if (CODE_EXTENSIONS.has(ext) || mime === 'application/json' || mime === 'application/xml') return 'code';
+  if (mime.startsWith('text/')) return 'text';
+  return 'file';
 };
 
-// All file types are allowed. An explicit allowlist can still be passed
-// for special cases, but by default nothing is rejected by type —
-// browsers often report an empty or unusual MIME type for formats like
-// .mkv, .mov, .heic or .psd, and rejecting those breaks uploads.
+export const validateFileSize = (file: File, maxSizeMB = MAX_FILE_SIZE_MB): boolean =>
+  file.size <= maxSizeMB * 1024 * 1024;
+
+// All file types are allowed unless an explicit allowlist is passed; browsers
+// often report an empty or unusual type for .mkv, .mov, .heic or .psd.
 export const validateFileType = (file: File, allowedTypes?: string[]): boolean => {
-  if (!allowedTypes) return true;
-  if (!file.type) return true;
+  if (!allowedTypes || !file.type) return true;
   return allowedTypes.includes(file.type);
 };

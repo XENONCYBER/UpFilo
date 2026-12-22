@@ -21,7 +21,7 @@ This document summarizes how to work with this repository: a high-level architec
 - `src/app/layout.tsx` - Root layout and global CSS import.
 - `src/app/(main)/page.tsx` - Main entry page for authenticated experience.
 - `src/app/[workspaceId]/page.tsx` - Workspace page that mounts chat/sidebars.
-- `src/app/api/uploadFile/route.ts` - API route that receives file uploads (used by the `FileUpload` component and `src/lib/upload.ts`).
+- `src/app/api/uploadFile/route.ts` - Fallback upload route. `src/app/api/uploadUrl/route.ts` hands out presigned URLs for direct uploads; both are used by `src/lib/upload.ts`.
 - `src/app/api/download/[filename]/route.ts` and `src/app/api/stream/[filename]/route.ts` - Download/stream endpoints for files.
 - `convex/schema.ts` and `convex/*.ts` - Convex data model and server functions.
 
@@ -37,10 +37,9 @@ Note: This repo uses Next.js App Router conventions and server-side/edge route h
 **Important Components & Providers**
 
 - `convex-client-provider.tsx`: Wrap the app with Convex client to use Convex queries and mutations from React components.
-- `jotai-provider.tsx`: Provides Jotai state management for local UI state.
 - `user-session-provider.tsx`: Manages auth/session state.
-- `FileUpload.tsx`: Reusable file upload UI used in chat input and media widgets.
-- `PDFViewer.tsx`, `ModernMediaGallery.tsx`: Media display components.
+- `workspace/chat-input.tsx` and `workspace/attachment-tray.tsx`: The composer and its files.
+- `files/file-viewer.tsx`, `media-gallery.tsx`: Media display components.
 
 **Common Usage Snippets**
 
@@ -79,20 +78,14 @@ async function uploadFile(file: File) {
 }
 ```
 
-3. Using the `FileUpload` component in a chat input (JSX)
+3. Uploading files with progress
 
-```tsx
-import FileUpload from "@/components/FileUpload";
+```ts
+import { uploadFiles } from "@/lib/upload";
 
-export default function ChatInput() {
-  return (
-    <div className="chat-input">
-      <FileUpload
-        onComplete={(fileMeta) => console.log("uploaded", fileMeta)}
-      />
-    </div>
-  );
-}
+const { uploaded, failed } = await uploadFiles(files, (progress) =>
+  console.log(progress.map((p) => `${p.file.name}: ${p.progress}%`))
+);
 ```
 
 4. Calling a Convex mutation from a component
@@ -131,7 +124,7 @@ const res = await fetch(url);
 
 **Quick Troubleshooting**
 
-- If uploads fail, check `src/app/api/uploadFile/route.ts` and the `FileUpload` component; ensure env vars for storage backends are set.
+- If uploads fail, check that the `B2_*` environment variables are set and that the bucket has the CORS rule from "Upload storage setup" in the README.
 - For realtime issues, validate Convex server functions in `convex/` and ensure the generated client in `convex/_generated/` is up-to-date.
 
 **Appendix: Relevant Paths**
@@ -156,12 +149,12 @@ Replace or extend this file as you see fit.
 
 - Mentions and notifications (user mention detection, mention-notifications UI)
 - Reactions to messages and inline replies / threads
-- Rich-text editing in messages (Quill-based editor in `quill-chat-input.tsx`)
-- Presence and active users list (`active-users.tsx`), with ephemeral presence signals
+- Rich-text editing in messages (Quill-based editor in `editor.tsx`)
+- Presence and active users list, with ephemeral presence signals
 - Search across channels and messages (search modal and server-side search helpers)
-- Media uploads, streaming, preview and a dedicated media gallery (`ModernMediaGallery.tsx`, `PDFViewer.tsx`)
+- Media uploads, streaming, preview and a dedicated media gallery (`media-gallery.tsx`, `file-viewer.tsx`)
 - Workspace-level roles/permissions and channel groups (`channelGroups.ts`, `workspaces.ts` in `convex/`)
-- Offline / optimistic UI and reconnection handling via Convex client and local Jotai state
+- Offline / optimistic UI and reconnection handling via Convex client
 
 **Architecture Diagram (Mermaid)**
 
@@ -169,8 +162,8 @@ Replace or extend this file as you see fit.
 flowchart TD
   subgraph Client
     A[Browser / Next.js Client] -->|React + SWR/Convex| B[UI Components]
-    B --> C[Providers\n(convex-client, jotai, session, theme)]
-    B --> D[Chat Input / FileUpload]
+    B --> C[Providers\n(convex-client, session, theme)]
+    B --> D[Chat Input / upload.ts]
   end
 
   subgraph Server
@@ -203,7 +196,7 @@ Convex server functions handle data model changes and broadcast realtime updates
 
 **Flow Explanation**
 
-- Client: React UI in `src/app` uses providers to wire Convex + Jotai state into components.
+- Client: React UI in `src/app` uses providers to wire Convex state into components.
 - API routes: `src/app/api/*` handle file upload/download and act as the bridge to object storage or streaming.
 - Convex: stores canonical state (workspaces, channels, messages, metadata). Server functions validate and mutate data.
 - Storage: Large binary objects (media/PDFs) are saved to object storage (Backblaze or S3-like). The DB keeps references/metadata.

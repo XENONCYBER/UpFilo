@@ -3,14 +3,14 @@ import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 
 interface UseGetActiveUsersWithPresenceProps {
-  workspaceId: Id<"workspaces">;
+  workspaceId?: Id<"workspaces">;
   timeWindow?: number; // Time window in milliseconds
 }
 
 export const useGetActiveUsersWithPresence = ({ workspaceId, timeWindow }: UseGetActiveUsersWithPresenceProps) => {
   const data = useQuery(
     api.workspaces.getActiveUsersWithPresence, 
-    { workspaceId, timeWindow }
+    workspaceId ? { workspaceId, timeWindow } : "skip"
   );
   const isLoading = data === undefined;
 

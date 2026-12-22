@@ -1,523 +1,373 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Sidebar } from "./sidebar";
-import { WorkspaceHeader } from "./WorkspaceHeader";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
 import { ChannelView } from "./channel-view";
+import { FileViewer, ViewableFile } from "./files/file-viewer";
+import { LogoIcon } from "./logo";
 import { MediaGallery } from "./media-gallery";
+import { MentionsView } from "./mentions-view";
 import { NameInputDialog } from "./name-input-dialog";
+import { PanelHeader, SidebarControlContext } from "./panel-header";
 import { SearchModal } from "./SearchModal";
+import { Section, Sidebar } from "./sidebar";
 import { useUserSession } from "./user-session-provider";
-import { useGetWorkspaceByCustomId } from "@/features/workspaces/api/use-get-workspace-by-custom-id";
-import { useGetChannelsWithGroups } from "@/features/channels/api/use-get-channels";
-import { useUpdateUserPresence } from "@/features/workspaces/api/use-update-user-presence";
+import { WorkspaceSettings } from "./workspace-settings";
+import { buttonVariants } from "@/components/ui/button";
+import { useGetChannelsWithGroups } from "@/features/channels/api/use-get-channels-with-groups";
 import { useCleanupInactiveUsers } from "@/features/workspaces/api/use-cleanup-inactive-users";
-import { getUserColor, getUserInitials } from "@/lib/user-colors";
+import { useGetWorkspaceByCustomId } from "@/features/workspaces/api/use-get-workspace-by-custom-id";
+import { useUpdateUserPresence } from "@/features/workspaces/api/use-update-user-presence";
+import {
+  Channel,
+  ChannelTree,
+  findChannel,
+  isFolderLocked,
+  lockedChannelIds,
+} from "@/lib/channels";
 import { cn } from "@/lib/utils";
+import { Id } from "../../convex/_generated/dataModel";
 
-interface WorkspaceLayoutProps {
-  workspaceId: string; // Now expects custom ID string
-  children?: React.ReactNode;
-  className?: string;
-}
+const HEARTBEAT_MS = 30_000;
+const CLEANUP_MS = 2 * 60_000;
+const OFFLINE_AFTER_MS = 5 * 60_000;
 
-export function WorkspaceLayout({
-  workspaceId,
-  children,
-  className,
-}: WorkspaceLayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [activeSection, setActiveSection] = useState("channels");
-  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-  const [highlightedMessageId, setHighlightedMessageId] = useState<
-    string | null
-  >(null);
-  const [selectedChannel, setSelectedChannel] = useState<{
-    id: string;
-    type: "group" | "user";
-  } | null>(null);
-
-  // Check for mobile device
-  useEffect(() => {
-    const checkMobile = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
-
-      // Don't auto-close sidebar on resize if a dialog or menu is open (keyboard opening on mobile triggers resize)
-      const hasOpenDialog = document.querySelector(
-        '[role="dialog"], [role="alertdialog"], [role="menu"], [data-state="open"]'
-      );
-
-      if (mobile && !hasOpenDialog) {
-        setSidebarOpen(false);
-        setSidebarCollapsed(false);
-      } else if (!mobile) {
-        setSidebarOpen(true);
-      }
-    };
-
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
-
-  // User session integration
-  const { userName, setUserName, hasUserNameForWorkspace } = useUserSession();
-  const { data: workspace, isLoading: isWorkspaceLoading } =
-    useGetWorkspaceByCustomId({ customId: workspaceId });
-  const { data: channelsWithGroups } = useGetChannelsWithGroups({
-    workspaceId: workspace?._id!,
-  });
-
-  // User presence tracking
+/** Tells the others in the workspace whether this person is here. */
+function usePresence(workspaceId?: Id<"workspaces">, userName?: string | null) {
   const { updatePresence } = useUpdateUserPresence();
   const { cleanupInactiveUsers } = useCleanupInactiveUsers();
 
-  // Check if user has a name for this workspace
-  const [shouldShowDialog, setShouldShowDialog] = useState(false);
-
   useEffect(() => {
-    if (workspace?._id) {
-      const hasName = hasUserNameForWorkspace(workspace._id);
-      if (hasName) {
-        // Load the existing username
-        const storageKey = `upfilo-user-name-${workspace._id}`;
-        const savedName = sessionStorage.getItem(storageKey);
-        if (savedName && savedName !== userName) {
-          setUserName(savedName);
-        }
-        setShouldShowDialog(false);
-      } else {
-        setShouldShowDialog(true);
-      }
-    }
-  }, [workspace?._id, hasUserNameForWorkspace, userName, setUserName]);
+    if (!workspaceId || !userName) return;
 
-  // Update user presence when user session is established
-  useEffect(() => {
-    // Never record presence while the name gate is open: a nameless
-    // entry would show up as "Guest" in the member list.
-    if (workspace?._id && userName && !shouldShowDialog) {
-      const updateUserPresenceStatus = async () => {
-        try {
-          await updatePresence({
-            userName,
-            workspaceId: workspace._id,
-            status: "online",
-          });
-        } catch (error) {
-          console.error("Failed to update user presence:", error);
-        }
-      };
+    // Presence is best effort. A missed beat must never disturb the chat.
+    const report = (status: "online" | "away" | "offline") =>
+      updatePresence({ userName, workspaceId, status }).catch(() => {});
+    const beat = () => report(document.hidden ? "away" : "online");
+    const goOffline = () => report("offline");
 
-      updateUserPresenceStatus();
-
-      // Set up periodic presence updates every 30 seconds
-      const presenceInterval = setInterval(updateUserPresenceStatus, 30000);
-
-      // Set up cleanup of inactive users every 2 minutes
-      const cleanupInterval = setInterval(
-        () => {
-          cleanupInactiveUsers(workspace._id, 5 * 60 * 1000) // 5 minutes threshold
-            .catch((error) =>
-              console.error("Failed to cleanup inactive users:", error)
-            );
-        },
-        2 * 60 * 1000
-      ); // Every 2 minutes
-
-      // Update presence to offline when user leaves
-      const handleBeforeUnload = () => {
-        updatePresence({
-          userName,
-          workspaceId: workspace._id,
-          status: "offline",
-        });
-      };
-
-      // Handle visibility changes (tab switching, minimizing)
-      const handleVisibilityChange = () => {
-        if (document.hidden) {
-          // User switched away - set to away
-          updatePresence({
-            userName,
-            workspaceId: workspace._id,
-            status: "away",
-          });
-        } else {
-          // User returned - set to online
-          updatePresence({
-            userName,
-            workspaceId: workspace._id,
-            status: "online",
-          });
-        }
-      };
-
-      window.addEventListener("beforeunload", handleBeforeUnload);
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-
-      // Cleanup
-      return () => {
-        clearInterval(presenceInterval);
-        clearInterval(cleanupInterval);
-        window.removeEventListener("beforeunload", handleBeforeUnload);
-        document.removeEventListener(
-          "visibilitychange",
-          handleVisibilityChange
-        );
-        // Set user to offline when component unmounts
-        updatePresence({
-          userName,
-          workspaceId: workspace._id,
-          status: "offline",
-        });
-      };
-    }
-  }, [workspace?._id, userName, shouldShowDialog, updatePresence]);
-
-  const handleNameSubmit = useCallback(
-    async (name: string) => {
-      if (workspace) {
-        setUserName(name);
-        // Store in sessionStorage immediately
-        sessionStorage.setItem(`upfilo-user-name-${workspace._id}`, name);
-        setShouldShowDialog(false);
-
-        // Update user presence to "online" when they join
-        try {
-          await updatePresence({
-            userName: name,
-            workspaceId: workspace._id,
-            status: "online",
-          });
-        } catch (error) {
-          console.error("Failed to update user presence:", error);
-        }
-      }
-    },
-    [workspace, setUserName, updatePresence]
-  );
-
-  // Keyboard shortcut for search (Ctrl+K or Cmd+K)
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key === "k") {
-        event.preventDefault();
-        setIsSearchModalOpen(true);
-      }
-      if (event.key === "Escape") {
-        setIsSearchModalOpen(false);
-      }
+    beat();
+    const heartbeat = setInterval(beat, HEARTBEAT_MS);
+    const cleanup = setInterval(
+      () => cleanupInactiveUsers(workspaceId, OFFLINE_AFTER_MS).catch(() => {}),
+      CLEANUP_MS
+    );
+    document.addEventListener("visibilitychange", beat);
+    window.addEventListener("pagehide", goOffline);
+    return () => {
+      clearInterval(heartbeat);
+      clearInterval(cleanup);
+      document.removeEventListener("visibilitychange", beat);
+      window.removeEventListener("pagehide", goOffline);
+      goOffline();
     };
+  }, [workspaceId, userName, updatePresence, cleanupInactiveUsers]);
+}
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+const readChannelParam = () =>
+  new URLSearchParams(window.location.search).get("channel");
 
-  // Function to get channel name from ID
-  const getChannelName = (channelId: string): string => {
-    if (!channelsWithGroups) return channelId;
+const writeChannelParam = (channelId: string | null) => {
+  const url = new URL(window.location.href);
+  if (channelId) url.searchParams.set("channel", channelId);
+  else url.searchParams.delete("channel");
+  window.history.replaceState(window.history.state, "", url);
+};
 
-    // Search through all grouped channels
-    for (const group of channelsWithGroups.groupedChannels) {
-      const channel = group.channels.find((ch: any) => ch._id === channelId);
-      if (channel) return channel.name;
-    }
+export function WorkspaceLayout({ workspaceId }: { workspaceId: string }) {
+  const { data: workspace, isLoading } = useGetWorkspaceByCustomId({
+    customId: workspaceId,
+  });
+  const { userName, loadUserName, saveUserName } = useUserSession();
+  const [nameChecked, setNameChecked] = useState(false);
+  const id = workspace?._id;
 
-    return channelId; // fallback to ID if not found
-  };
+  useLayoutEffect(() => {
+    if (!id) return;
+    loadUserName(id);
+    setNameChecked(true);
+  }, [id, loadUserName]);
 
-  // Don't render if workspace is not loaded yet
-  if (isWorkspaceLoading || !workspace) {
+  if (isLoading || (workspace && !nameChecked)) return <ShellSkeleton />;
+
+  if (!workspace) {
     return (
-      <div className="flex h-screen items-center justify-center bg-paper">
-        <div className="space-y-3 text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-line border-t-brand"></div>
-          <div className="font-medium text-fog">Loading workspace</div>
+      <main className="flex min-h-dvh items-center justify-center px-6">
+        <div className="max-w-md">
+          <LogoIcon size={40} />
+          <h1 className="mt-6 text-2xl font-bold tracking-[-0.02em]">
+            There is no workspace at /{workspaceId}
+          </h1>
+          <p className="mt-2 text-body text-fog">
+            Check the link for typos. If it used to work, someone may have
+            deleted the workspace.
+          </p>
+          <Link href="/" className={cn(buttonVariants(), "mt-6")}>
+            See all workspaces
+          </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
-  const handleChannelSelect = (
-    channelId: string,
-    channelType: "group" | "user"
-  ) => {
-    setSelectedChannel({ id: channelId, type: channelType });
-    setActiveSection("channels");
-
-    // Update user presence with current channel
-    if (workspace?._id && userName) {
-      updatePresence({
-        userName,
-        workspaceId: workspace._id,
-        status: "online",
-        currentChannel: channelId as any, // Type assertion for now
-      }).catch((error) => {
-        console.error("Failed to update presence with channel:", error);
-      });
-    }
-  };
-
-  const renderContent = () => {
-    const emptyShell = (title: string, body: string) => (
-      <div className="flex flex-1 items-center justify-center bg-paper px-6">
-        <div className="mx-auto w-full max-w-md py-12 text-left">
-          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-          <p className="mt-1.5 max-w-[46ch] text-[15px] leading-relaxed text-fog">
-            {body}
-          </p>
-        </div>
-      </div>
+  if (!userName) {
+    return (
+      <>
+        <ShellSkeleton />
+        <NameInputDialog
+          open
+          dismissible={false}
+          title={`Join ${workspace.name}`}
+          description="No account needed. This name shows next to your messages."
+          label="Your name"
+          placeholder="e.g. Mara"
+          maxLength={40}
+          submitLabel="Join workspace"
+          onSubmit={(name) => saveUserName(workspace._id, name)}
+        />
+      </>
     );
+  }
 
-    switch (activeSection) {
-      case "mediaGallery":
-        return <MediaGallery className="flex-1" />;
-      case "profile":
-        return (
-          <div className="flex flex-1 items-center justify-center bg-paper px-6">
-            <div className="mx-auto w-full max-w-md py-12">
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-xl text-lg font-semibold text-white"
-                style={{ backgroundColor: getUserColor(userName || "U") }}
-              >
-                {getUserInitials(userName || "U")}
-              </div>
-              <h2 className="mt-4 text-xl font-semibold tracking-tight">
-                Your profile
-              </h2>
-              <p className="mt-1 text-[15px] text-fog">
-                This name shows next to everything you send here.
-              </p>
-              <div className="mt-5 space-y-3 rounded-[14px] border border-line p-4">
-                <div>
-                  <p className="text-[13px] text-fog">Display name</p>
-                  <p className="mt-0.5 text-sm font-medium">
-                    {userName || "Guest"}
-                  </p>
-                </div>
-                <div className="border-t border-line pt-3">
-                  <p className="text-[13px] text-fog">Workspace</p>
-                  <p className="mt-0.5 text-sm font-medium">
-                    {workspace?.name || "Unknown"}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      case "notifications":
-        return emptyShell(
-          "Notifications",
-          "Nothing new. Mentions and replies will show up here when someone needs you."
-        );
-      case "settings":
-        return (
-          <div className="flex flex-1 items-center justify-center bg-paper px-6">
-            <div className="mx-auto w-full max-w-md py-12">
-              <h2 className="text-xl font-semibold tracking-tight">
-                Workspace settings
-              </h2>
-              <p className="mt-1 text-[15px] text-fog">
-                The basics for {workspace?.name || "this workspace"}.
-              </p>
-              <div className="mt-5 divide-y divide-line rounded-[14px] border border-line">
-                {[
-                  ["General", "Name and description"],
-                  ["Members", "Who is here and what they can do"],
-                  ["Files", "Storage, uploads, and cleanup"],
-                ].map(([t, d]) => (
-                  <div key={t} className="px-4 py-3.5">
-                    <p className="text-sm font-medium">{t}</p>
-                    <p className="text-[13px] text-fog">{d}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        );
-      case "channels":
-        return selectedChannel ? (
-          <ChannelView
-            channelId={selectedChannel.id}
-            workspaceId={workspace?._id}
-            channelName={getChannelName(selectedChannel.id)}
-            channelType={selectedChannel.type === "user" ? "user" : "text"}
-            highlightedMessageId={highlightedMessageId}
-            onHighlightClear={() => setHighlightedMessageId(null)}
-          />
-        ) : (
-          <div className="flex flex-1 items-center justify-center bg-paper px-6">
-            <div className="mx-auto w-full max-w-md py-12">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-lg font-semibold text-ink">
-                #
-              </div>
-              <h2 className="mt-4 text-xl font-semibold tracking-tight">
-                Pick a channel to start
-              </h2>
-              <p className="mt-1.5 text-[15px] leading-relaxed text-fog">
-                Channels keep conversations tidy. Choose one on the left, or
-                create a new one for your topic.
-              </p>
-            </div>
-          </div>
-        );
-      default:
-        return (
-          children || (
-            <div className="flex flex-1 items-center justify-center bg-paper px-6">
-              <div className="mx-auto w-full max-w-md py-12">
-                <h2 className="text-2xl font-semibold tracking-tight">
-                  Welcome to {workspace?.name || "UpFilo"}
-                </h2>
-                <p className="mt-2 text-[15px] leading-relaxed text-fog">
-                  {userName ? `Hello ${userName}. ` : ""}Choose where to go
-                  first. Everything saves as you type.
-                </p>
-                <div className="mt-5 grid gap-3">
-                  <button
-                    onClick={() => setActiveSection("channels")}
-                    className="rounded-[12px] border border-line p-4 text-left hover:border-brand/40 hover:bg-wash"
-                  >
-                    <span className="text-sm font-medium">
-                      Browse channels
-                    </span>
-                    <span className="mt-0.5 block text-[13px] text-fog">
-                      Join a conversation with your team
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => setActiveSection("mediaGallery")}
-                    className="rounded-[12px] border border-line p-4 text-left hover:border-brand/40 hover:bg-wash"
-                  >
-                    <span className="text-sm font-medium">Open media gallery</span>
-                    <span className="mt-0.5 block text-[13px] text-fog">
-                      Files, images, and documents in one place
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )
-        );
+  return <Workspace workspace={workspace} userName={userName} />;
+}
+
+function Workspace({
+  workspace,
+  userName,
+}: {
+  workspace: { _id: Id<"workspaces">; name: string; description?: string };
+  userName: string;
+}) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [section, setSection] = useState<Section>("channel");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [targetMessageId, setTargetMessageId] = useState<string | null>(null);
+  const [openFile, setOpenFile] = useState<ViewableFile | null>(null);
+
+  const { data } = useGetChannelsWithGroups({ workspaceId: workspace._id });
+  const tree = data as ChannelTree | undefined;
+  const selected = selectedId ? findChannel(tree, selectedId) : null;
+
+  usePresence(workspace._id, userName);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  const openChannel = useCallback((channelId: string) => {
+    setSelectedId(channelId);
+    setSection("channel");
+    setDrawerOpen(false);
+    writeChannelParam(channelId);
+  }, []);
+
+  // Start in the channel from the address bar, or the first open one. Runs
+  // again when the open channel is deleted, by anyone.
+  const seenTree = useRef<ChannelTree | undefined>(undefined);
+  const seenSelection = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tree) return;
+    const treeChanged = seenTree.current !== tree;
+    const selectionChanged = seenSelection.current !== selectedId;
+    seenTree.current = tree;
+    seenSelection.current = selectedId;
+
+    if (selectedId && findChannel(tree, selectedId)) return;
+    // Creating a channel returns its id before this query lists it. The id is
+    // not a deleted channel; resetting here sends the reader back to the first one.
+    if (selectedId && selectionChanged && !treeChanged) return;
+
+    const fromUrl = readChannelParam();
+    const linked = fromUrl ? findChannel(tree, fromUrl) : null;
+    if (linked && !(linked.folder && isFolderLocked(linked.folder))) {
+      setSelectedId(linked.channel._id);
+      return;
     }
+    const first =
+      tree.groupedChannels.find((f) => f.type === "group" && f.channels.length)
+        ?.channels[0] ??
+      tree.ungroupedChannels.find((c) => c.type === "group");
+    setSelectedId(first?._id ?? null);
+    writeChannelParam(first?._id ?? null);
+  }, [tree, selectedId]);
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "k"
+      ) {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setDrawerOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [drawerOpen]);
+
+  const openMessage = (messageId: string, channelId: string) => {
+    setSearchOpen(false);
+    setTargetMessageId(messageId);
+    openChannel(channelId);
   };
+
+  const hiddenChannelIds = lockedChannelIds(tree);
+  const sidebarVisible = isMobile ? drawerOpen : !collapsed;
+
+  const sidebarControl = useMemo(
+    () => ({
+      isOpen: sidebarVisible,
+      toggle: () =>
+        isMobile ? setDrawerOpen((v) => !v) : setCollapsed((v) => !v),
+    }),
+    [sidebarVisible, isMobile]
+  );
+
+  const clearTarget = useCallback(() => setTargetMessageId(null), []);
 
   return (
-    <div
-      className={cn(
-        "flex h-screen h-[100dvh] flex-col overflow-hidden bg-paper text-ink",
-        className
-      )}
-    >
-      <NameInputDialog
-        isOpen={shouldShowDialog && !isWorkspaceLoading && !!workspace}
-        onNameSubmit={handleNameSubmit}
-        workspaceName={workspace?.name}
-      />
-
-      {/* While the name gate is open, the workspace itself is not
-          rendered — nothing behind the dialog can be reached. */}
-      {shouldShowDialog ? null : (
-        <>
-          {/* Top Header - Full Width, Fixed on mobile */}
-          <WorkspaceHeader
-            workspaceName={workspace?.name}
-            onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+    <SidebarControlContext.Provider value={sidebarControl}>
+      <div className="flex h-dvh overflow-hidden bg-shell">
+        {isMobile && drawerOpen && (
+          <div
+            aria-hidden
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 z-30 animate-fade-in bg-black/45"
+          />
+        )}
+        <aside
+          aria-label="Channels"
+          inert={!sidebarVisible}
+          className={cn(
+            "z-40 shrink-0 bg-shell transition-[transform,margin] duration-200 ease-out",
+            "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-[min(19rem,86vw)]",
+            "md:w-64",
+            drawerOpen ? "max-md:shadow-pop" : "max-md:-translate-x-full",
+            collapsed && "md:-ml-64"
+          )}
+        >
+          <Sidebar
+            workspace={workspace}
+            tree={tree}
+            section={section}
+            selectedChannelId={selectedId ?? undefined}
+            onSectionChange={(next) => {
+              setSection(next);
+              setDrawerOpen(false);
+            }}
+            onChannelSelect={(channel: Channel) => openChannel(channel._id)}
             onSearch={() => {
-              setIsSearchModalOpen(true);
+              setDrawerOpen(false);
+              setSearchOpen(true);
             }}
-            onSidebarCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-            isSidebarCollapsed={sidebarCollapsed}
-            className="w-full z-50"
           />
+        </aside>
 
-          {/* Main Layout Area - Add top padding on mobile for fixed header */}
-          <div className="flex flex-1 overflow-hidden relative w-full md:pt-0 pt-14">
-            {/* Mobile Backdrop */}
-            {isMobile && sidebarOpen && (
-              <div
-                className="fixed inset-0 bg-black/30 z-30"
-                onClick={(e) => {
-                  // Only close if clicking directly on the backdrop, not on dialogs above it
-                  const hasOpenDialog = document.querySelector(
-                    '[role="dialog"], [role="alertdialog"], [role="menu"], [data-state="open"]'
-                  );
-                  if (hasOpenDialog) return; // Don't close sidebar if a dialog/menu is open
-
-                  if (e.target === e.currentTarget) {
-                    setSidebarOpen(false);
-                  }
-                }}
-              />
-            )}
-
-            <Sidebar
-              isOpen={sidebarOpen && !sidebarCollapsed}
-              onToggle={() => setSidebarOpen(!sidebarOpen)}
-              activeSection={activeSection}
-              onSectionChange={(section) => {
-                setActiveSection(section);
-              }}
-              onChannelSelect={(channelId, channelType) => {
-                handleChannelSelect(channelId, channelType);
-                if (isMobile) setSidebarOpen(false);
-              }}
-              workspaceId={workspace?._id!}
-              selectedChannelId={selectedChannel?.id}
-              onCollapseChange={setSidebarCollapsed}
-              className={cn(
-                sidebarOpen && !sidebarCollapsed
-                  ? "translate-x-0"
-                  : "-translate-x-full md:translate-x-0 md:hidden",
-                isMobile
-                  ? "fixed left-0 top-14 bottom-0 z-40 h-auto w-[min(18rem,calc(100vw-3rem))]"
-                  : "relative h-full"
-              )}
+        <main
+          className={cn(
+            "min-w-0 flex-1 overflow-hidden bg-paper md:my-2 md:mr-2 md:rounded-xl md:border md:border-line",
+            collapsed && "md:ml-2"
+          )}
+        >
+          {section === "files" ? (
+            <MediaGallery
+              workspaceId={workspace._id}
+              hiddenChannelIds={hiddenChannelIds}
+              onOpenFile={setOpenFile}
+              onOpenMessage={openMessage}
             />
+          ) : section === "mentions" ? (
+            <MentionsView
+              workspaceId={workspace._id}
+              userName={userName}
+              hiddenChannelIds={hiddenChannelIds}
+              onOpenMessage={openMessage}
+            />
+          ) : section === "settings" ? (
+            <WorkspaceSettings key={workspace._id} workspace={workspace} />
+          ) : selected ? (
+            <ChannelView
+              key={selected.channel._id}
+              channel={selected.channel}
+              workspaceId={workspace._id}
+              highlightedMessageId={targetMessageId}
+              onHighlightClear={clearTarget}
+            />
+          ) : (
+            <div className="flex h-full flex-col">
+              <PanelHeader title="Channels" />
+              {tree && (
+                <p className="max-w-[44ch] px-6 py-8 text-body text-fog">
+                  There are no open channels yet. Use the folder button in the
+                  sidebar to make a folder, then add a channel to it.
+                </p>
+              )}
+            </div>
+          )}
+        </main>
 
-            <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-              {renderContent()}
-            </main>
-          </div>
+        <SearchModal
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          workspaceId={workspace._id}
+          hiddenChannelIds={hiddenChannelIds}
+          onMessageSelect={openMessage}
+          onFileSelect={(file) => {
+            setSearchOpen(false);
+            setOpenFile(file);
+          }}
+        />
+        <FileViewer file={openFile} onClose={() => setOpenFile(null)} />
+      </div>
+    </SidebarControlContext.Provider>
+  );
+}
 
-          {/* Search Modal */}
-          <SearchModal
-            isOpen={isSearchModalOpen}
-            onClose={() => setIsSearchModalOpen(false)}
-            onMessageSelect={(messageId, channelId) => {
-              let channelType: "group" | "user" = "group";
-              let channelName = getChannelName(channelId);
-
-              if (channelsWithGroups) {
-                for (const group of channelsWithGroups.groupedChannels) {
-                  const channel = group.channels.find(
-                    (ch: any) => ch._id === channelId
-                  );
-                  if (channel) {
-                    channelType = channel.type === "user" ? "user" : "group";
-                    channelName = channel.name;
-                    break;
-                  }
-                }
-              }
-
-              setSelectedChannel({ id: channelId, type: channelType });
-              setActiveSection("channels");
-              setIsSearchModalOpen(false);
-              setHighlightedMessageId(messageId);
-            }}
-            onFileSelect={(fileUrl) => {
-              window.open(fileUrl, "_blank");
-              setIsSearchModalOpen(false);
-            }}
-          />
-        </>
-      )}
+function ShellSkeleton() {
+  return (
+    <div
+      aria-label="Loading workspace"
+      className="flex h-dvh overflow-hidden bg-shell"
+    >
+      <div className="hidden w-64 shrink-0 space-y-3 p-4 md:block">
+        <div className="skeleton h-7 w-40" />
+        <div className="skeleton h-9 w-full" />
+        <div className="skeleton !mt-8 h-4 w-24" />
+        <div className="skeleton h-4 w-36" />
+        <div className="skeleton h-4 w-32" />
+      </div>
+      <div className="flex-1 bg-paper md:my-2 md:mr-2 md:rounded-xl md:border md:border-line">
+        <div className="flex h-14 items-center border-b border-line px-4">
+          <div className="skeleton h-4 w-32" />
+        </div>
+      </div>
     </div>
   );
 }

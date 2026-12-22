@@ -1,32 +1,39 @@
 "use client";
 
-import { createContext, useContext, useState, ReactNode } from "react";
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 import { Id } from "../../convex/_generated/dataModel";
 
-interface ReplyMessage {
+interface ReplyTarget {
   _id: Id<"messages">;
   content: string;
   userName: string;
-  createdAt: number;
 }
 
 interface ReplyContextType {
-  replyingTo: ReplyMessage | null;
-  setReplyingTo: (message: ReplyMessage | null) => void;
+  replyingTo: ReplyTarget | null;
+  setReplyingTo: (message: ReplyTarget | null) => void;
   clearReply: () => void;
 }
 
 const ReplyContext = createContext<ReplyContextType | undefined>(undefined);
 
 export function ReplyProvider({ children }: { children: ReactNode }) {
-  const [replyingTo, setReplyingTo] = useState<ReplyMessage | null>(null);
-
-  const clearReply = () => setReplyingTo(null);
+  const [replyingTo, setReplyingTo] = useState<ReplyTarget | null>(null);
+  const clearReply = useCallback(() => setReplyingTo(null), []);
+  const value = useMemo(
+    () => ({ replyingTo, setReplyingTo, clearReply }),
+    [replyingTo, clearReply]
+  );
 
   return (
-    <ReplyContext.Provider value={{ replyingTo, setReplyingTo, clearReply }}>
-      {children}
-    </ReplyContext.Provider>
+    <ReplyContext.Provider value={value}>{children}</ReplyContext.Provider>
   );
 }
 

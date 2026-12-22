@@ -1,160 +1,179 @@
-import { useState } from "react";
-import { toast } from "sonner";
-import { Layers, Folder, Users } from "lucide-react";
+"use client";
 
+import { useEffect, useState } from "react";
+import { FolderLock, FolderOpen } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
+  DialogFooter,
+  DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
+import { errorMessage } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Id } from "../../../../convex/_generated/dataModel";
 import { useCreateChannelGroup } from "../api/use-create-channel-group";
-import { useConvexWorkspaceId } from "@/hooks/use-convex-workspace-id";
 
 interface CreateChannelGroupModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  type: "group" | "user";
-  workspaceId?: any;
+  workspaceId: Id<"workspaces">;
 }
 
-export const CreateChannelGroupModal = ({
+const kinds = [
+  {
+    type: "group",
+    icon: FolderOpen,
+    title: "Open",
+    body: "Everyone in the workspace",
+  },
+  {
+    type: "user",
+    icon: FolderLock,
+    title: "Private",
+    body: "Needs a password to open",
+  },
+] as const;
+
+export function CreateChannelGroupModal({
   open,
   onOpenChange,
-  type,
-  workspaceId: propWorkspaceId,
-}: CreateChannelGroupModalProps) => {
-  const hookWorkspaceId = useConvexWorkspaceId();
-  const workspaceId = propWorkspaceId || hookWorkspaceId;
+  workspaceId,
+}: CreateChannelGroupModalProps) {
   const { mutate, isPending } = useCreateChannelGroup();
-
+  const [type, setType] = useState<"group" | "user">("group");
   const [name, setName] = useState("");
-  const [password, setPass] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  const handleClose = () => {
+  useEffect(() => {
+    if (!open) return;
+    setType("group");
     setName("");
-    setPass("");
-    onOpenChange(false);
-  };
+    setPassword("");
+    setError(null);
+  }, [open]);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const isPrivate = type === "user";
+  const canSubmit =
+    !isPending && name.trim() !== "" && (!isPrivate || password !== "");
 
-    if (!name.trim()) {
-      return;
-    }
-
-    if (!workspaceId) {
-      toast.error("Workspace not found");
-      return;
-    }
-
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canSubmit) return;
+    setError(null);
     mutate(
       {
-        workspaceId: workspaceId as any,
-        name,
+        workspaceId,
+        name: name.trim(),
         type,
-        password: password.trim(),
+        password: isPrivate ? password : undefined,
         isExpanded: true,
       },
       {
-        onSuccess: () => {
-          toast.success(
-            `${type === "group" ? "Group" : "User"} folder created successfully!`
-          );
-          handleClose();
-        },
-        onError: (error) => {
-          toast.error("Failed to create folder");
-          console.error(error);
-        },
+        onSuccess: () => onOpenChange(false),
+        onError: (e) =>
+          setError(errorMessage(e, "The folder was not created. Try again.")),
       }
     );
   };
 
-  const Icon = type === "group" ? Layers : Users;
-
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-brand-soft">
-              <Icon className="h-5 w-5 text-ink" />
-            </div>
-            <div className="flex-1">
-              <DialogTitle>
-                Create {type === "group" ? "group" : "person"} folder
-              </DialogTitle>
-              <DialogDescription>
-                {type === "group"
-                  ? "Group related channels together."
-                  : "Keep personal channels behind a password."}
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form onSubmit={handleSubmit}>
+          <DialogTitle>New folder</DialogTitle>
+          <DialogDescription>
+            Folders keep related channels together in the sidebar.
+          </DialogDescription>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="name">Folder name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isPending}
-              required
-              minLength={1}
-              maxLength={50}
-              placeholder={`e.g. ${type === "group" ? "projects" : "teammates"}`}
-              className="h-11"
-            />
-          </div>
-
-          {type === "user" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="user-folder-password">Folder password</Label>
+          <div className="mt-5 space-y-5">
+            <div className="space-y-2">
+              <Label htmlFor="folder-name">Folder name</Label>
               <Input
-                id="user-folder-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPass(e.target.value)}
-                disabled={isPending}
-                required
-                minLength={1}
-                placeholder="Required to open this folder"
-                className="h-11"
+                id="folder-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Client work"
+                maxLength={50}
+                autoComplete="off"
+                autoFocus
               />
             </div>
-          )}
 
-          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <fieldset>
+              <legend className="text-sm font-medium">Who can open it</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {kinds.map((kind) => (
+                  <label
+                    key={kind.type}
+                    className={cn(
+                      "cursor-pointer rounded-lg p-3 ring-1 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
+                      type === kind.type
+                        ? "bg-brand-soft text-brand-deep ring-brand"
+                        : "ring-line hover:bg-wash"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="folder-type"
+                      className="sr-only"
+                      checked={type === kind.type}
+                      onChange={() => setType(kind.type)}
+                    />
+                    <span className="flex items-center gap-2 text-sm font-bold">
+                      <kind.icon className="h-4 w-4" />
+                      {kind.title}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 block text-meta",
+                        type !== kind.type && "text-fog"
+                      )}
+                    >
+                      {kind.body}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            {isPrivate && (
+              <div className="space-y-2">
+                <Label htmlFor="folder-password">Password</Label>
+                <Input
+                  id="folder-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+                <p className="text-meta text-fog">
+                  Share it yourself. It can&apos;t be recovered.
+                </p>
+              </div>
+            )}
+            {error && <p className="text-meta text-danger-deep">{error}</p>}
+          </div>
+
+          <DialogFooter>
             <Button
-              type="button"
-              variant="ghost"
-              onClick={handleClose}
+              variant="outline"
+              onClick={() => onOpenChange(false)}
               disabled={isPending}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending ? (
-                "Creating"
-              ) : (
-                <span className="flex items-center gap-2">
-                  <Folder className="h-4 w-4" />
-                  Create folder
-                </span>
-              )}
+            <Button type="submit" disabled={!canSubmit}>
+              Create folder
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   );
-};
+}

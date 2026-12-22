@@ -1,18 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
-import { JotaiProvider } from "@/components/jotai-provider";
 import { ConvexClientProvider } from "@/components/convex-client-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { UserSessionProvider } from "@/components/user-session-provider";
 import { Toaster } from "@/components/ui/sonner";
 
-const inter = Inter({ subsets: ["latin"] });
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-display",
+const sans = Schibsted_Grotesk({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-sans",
 });
 
 export const metadata: Metadata = {
@@ -21,16 +18,12 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
+  appleWebApp: { title: siteConfig.name },
   icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "48x48" },
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
-      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
-    ],
+    icon: [{ url: "/logo.svg", type: "image/svg+xml" }],
     apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
   },
   manifest: "/site.webmanifest",
 };
@@ -39,6 +32,12 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // The keyboard shrinks the page, so the composer stays above it.
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f1f3f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0f14" },
+  ],
 };
 
 export default function RootLayout({
@@ -47,19 +46,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <meta name="apple-mobile-web-app-title" content="Upfilo" />
-      <body className={`${inter.className} ${spaceGrotesk.variable} h-full`}>
+    <html lang="en" className={sans.variable} suppressHydrationWarning>
+      <body>
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark"
+          defaultTheme="system"
           enableSystem
           disableTransitionOnChange
         >
           <ConvexClientProvider>
-            <JotaiProvider>
-              <UserSessionProvider>{children}</UserSessionProvider>
-            </JotaiProvider>
+            <UserSessionProvider>{children}</UserSessionProvider>
           </ConvexClientProvider>
           <Toaster />
         </ThemeProvider>

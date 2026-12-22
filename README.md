@@ -57,6 +57,20 @@ Copy-Item .env.example .env.local
 
 Then fill in the required Convex and Backblaze B2 values in `.env.local`.
 
+## Upload storage setup
+
+Files go straight from the browser to Backblaze B2 with a short-lived presigned URL, so Vercel's 4.5 MB request limit does not apply. Without this setup only small files upload (through `/api/uploadFile`).
+
+1. Create an **application key** (not the master key) for the bucket with `listFiles`, `readFiles`, `writeFiles` and `deleteFiles`, and put it in the environment variables from `.env.example`.
+2. Allow your site to upload to the bucket (`http://localhost:3000` is always included):
+
+   ```bash
+   npm run b2:cors -- https://your-app.example
+   ```
+
+   Changing CORS rules needs a key with the `writeBuckets` capability (`listBuckets` too). You can run the script once with such a key set in your shell and keep the app's key narrower. Other CORS rules on the bucket are kept.
+3. Run it again when you add a domain, such as a preview deployment.
+
 ## Quick Start
 
 Run the Next.js app and Convex development server together:
@@ -158,7 +172,7 @@ Do not commit `.env.local` or real credentials.
 
 ## Architecture
 
-UpFilo uses the Next.js App Router for the web application and API routes. Client components are wrapped with providers for Convex, Jotai state, theming, user sessions, and toast notifications.
+UpFilo uses the Next.js App Router for the web application and API routes. Client components are wrapped with providers for Convex, theming, user sessions, and toast notifications.
 
 Convex stores the canonical application data:
 
@@ -184,7 +198,7 @@ Available npm scripts:
 | `npm run dev:full` | Run Next.js and Convex development servers together using `concurrently`. |
 | `npm run build` | Build the Next.js application. |
 | `npm run start` | Start the production Next.js server after a build. |
-| `npm run lint` | Run Next.js linting. |
+| `npm run lint` | Run ESLint. |
 
 For day-to-day development:
 

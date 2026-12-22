@@ -1,498 +1,361 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
-import { useCreateWorkspace } from "@/features/workspaces/api/use-create-workspaces";
-import { useDeleteWorkspace } from "@/features/workspaces/api/use-delete-workspace";
+import { ArrowRight, Hash, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FileGlyph } from "@/components/files/file-glyph";
+import { LogoIcon } from "@/components/logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { LogoIcon } from "@/components/logo";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  ArrowRight,
-  Moon,
-  Sun,
-  Hash,
-  Users,
-  FolderOpen,
-  Trash2,
-  Search,
-  Plus,
-} from "lucide-react";
-import { useTheme } from "next-themes";
+import { UserAvatar } from "@/components/user-avatar";
+import { useCreateWorkspace } from "@/features/workspaces/api/use-create-workspaces";
+import { useDeleteWorkspace } from "@/features/workspaces/api/use-delete-workspace";
+import { errorMessage, toWorkspaceSlug } from "@/lib/format";
+import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 
+interface WorkspaceSummary {
+  _id: Id<"workspaces">;
+  customId: string;
+  name: string;
+  description?: string;
+}
+
 export default function LandingPage() {
+  return (
+    <div className="min-h-dvh overflow-x-clip bg-paper">
+      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <span className="flex items-center gap-2.5 text-lg font-bold tracking-[-0.02em]">
+          <LogoIcon size={28} />
+          UpFilo
+        </span>
+        <ThemeToggle />
+      </header>
+
+      <main>
+        <section className="mx-auto grid max-w-6xl items-center gap-x-16 gap-y-14 px-4 pb-16 pt-10 sm:px-6 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:pb-24">
+          <div>
+            <h1 className="max-w-[13ch] text-[2.75rem] font-extrabold leading-[1.02] tracking-[-0.035em] sm:text-6xl">
+              Send the file. Keep the thread.
+            </h1>
+            <p className="mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-fog">
+              UpFilo is team chat built around files. Name a workspace, share
+              its link, and everyone can talk and upload. No accounts.
+            </p>
+            <CreateWorkspace />
+          </div>
+          <ExampleChannel />
+        </section>
+
+        <WorkspaceDirectory />
+      </main>
+    </div>
+  );
+}
+
+function CreateWorkspace() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
   const { mutate: createWorkspace, isPending } = useCreateWorkspace();
-  const { mutate: deleteWorkspace, isPending: isDeleting } =
-    useDeleteWorkspace();
-  const [workspaceName, setWorkspaceName] = useState("");
-  const [joinWorkspaceId, setJoinWorkspaceId] = useState("");
-  const [mounted, setMounted] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [finalConfirmDialogOpen, setFinalConfirmDialogOpen] = useState(false);
-  const [workspaceToDelete, setWorkspaceToDelete] = useState<{
-    id: Id<"workspaces">;
-    name: string;
-  } | null>(null);
-  const [deleteConfirmationName, setDeleteConfirmationName] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [host, setHost] = useState("");
+  const slug = toWorkspaceSlug(name);
 
-  const workspaces = useQuery(api.workspaces.get);
+  useEffect(() => setHost(window.location.host), []);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const generateCustomId = (name: string) => {
-    return name
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "-")
-      .replace(/-+/g, "-")
-      .replace(/^-|-$/g, "");
-  };
-
-  const handleJoinWorkspace = () => {
-    if (!joinWorkspaceId.trim()) {
-      toast.error("Enter a workspace ID or name first");
-      return;
-    }
-    const customId = generateCustomId(joinWorkspaceId);
-    router.push(`/${customId}`);
-  };
-
-  const handleDeleteWorkspace = () => {
-    if (!workspaceToDelete) return;
-    deleteWorkspace(
-      { id: workspaceToDelete.id },
-      {
-        onSuccess: (data) => {
-          toast.success(`Deleted "${workspaceToDelete.name}"`, {
-            description: data
-              ? `${data.deletedChannels} channels and ${data.fileUrls.length} files removed.`
-              : undefined,
-          });
-          setFinalConfirmDialogOpen(false);
-          setDeleteDialogOpen(false);
-          setWorkspaceToDelete(null);
-          setDeleteConfirmationName("");
-        },
-        onError: () => {
-          toast.error("Could not delete the workspace. Try again.");
-          setFinalConfirmDialogOpen(false);
-        },
-      }
-    );
-  };
-
-  const handleCreateWorkspace = () => {
-    if (!workspaceName.trim()) {
-      toast.error("Give your workspace a name first");
-      return;
-    }
-    const customId = generateCustomId(workspaceName);
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim() || isPending) return;
+    setError(null);
     createWorkspace(
-      { name: workspaceName },
+      { name: name.trim() },
       {
-        onSuccess: () => {
-          toast.success("Workspace created");
-          router.push(`/${customId}`);
+        onSuccess: (created) => {
+          // The server picks the final address when the obvious one is taken.
+          if (created?.customId) router.push(`/${created.customId}`);
         },
-        onError: () => {
-          toast.error("Could not create the workspace. Try again.");
-        },
+        onError: (e) =>
+          setError(
+            errorMessage(e, "The workspace was not created. Try again.")
+          ),
       }
     );
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      {/* Top bar */}
-      <header className="border-b border-line">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <LogoIcon size={26} />
-            <span className="text-[17px] font-semibold tracking-tight">
-              UpFilo
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-fog sm:block">
-              Team chat with files built in
-            </span>
-            <button
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="rounded-lg border border-line p-2 text-fog hover:bg-wash hover:text-ink"
-              aria-label="Toggle theme"
-            >
-              {mounted ? (
-                theme === "dark" ? (
-                  <Sun className="h-4 w-4" />
-                ) : (
-                  <Moon className="h-4 w-4" />
-                )
-              ) : (
-                <div className="h-4 w-4" />
-              )}
-            </button>
-          </div>
+    <form onSubmit={handleSubmit} className="mt-8 max-w-lg">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
+          placeholder="Name your workspace"
+          aria-label="Workspace name"
+          aria-invalid={error !== null}
+          aria-describedby="workspace-name-hint"
+          maxLength={60}
+          autoComplete="off"
+          className="h-12 px-4 text-base sm:text-base"
+        />
+        <Button type="submit" size="lg" disabled={isPending || !name.trim()}>
+          {isPending ? "Creating…" : "Create workspace"}
+        </Button>
+      </div>
+      <p
+        id="workspace-name-hint"
+        className={`mt-2.5 min-h-5 text-sm [overflow-wrap:anywhere] ${error ? "text-danger-deep" : "text-fog"}`}
+      >
+        {error ??
+          (slug ? (
+            <>
+              Your link will be{" "}
+              <span className="font-semibold text-ink">
+                {host}/{slug}
+              </span>
+            </>
+          ) : (
+            "Free, with files up to 100 MB each."
+          ))}
+      </p>
+    </form>
+  );
+}
+
+/** A made-up conversation, drawn with the same parts the app uses. */
+function ExampleChannel() {
+  return (
+    <figure
+      aria-label="Example of a channel in UpFilo"
+      className="rounded-2xl bg-shell p-2.5 sm:p-3 lg:max-2xl:mr-[calc(min(0px,(72rem-100vw)/2)-1.5rem)] lg:max-2xl:rounded-r-none lg:max-2xl:pr-0"
+    >
+      <div className="overflow-hidden rounded-xl border border-line bg-paper lg:max-2xl:rounded-r-none lg:max-2xl:border-r-0">
+        <div className="flex h-12 items-center gap-1.5 border-b border-line px-4 text-[0.9375rem] font-bold">
+          <Hash className="h-4 w-4 text-fog" />
+          launch-week
         </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 pb-20">
-        {/* Hero — left aligned, one idea, real preview */}
-        <section className="grid gap-10 py-12 md:grid-cols-[1.1fr_0.9fr] md:items-center md:py-16">
-          <div>
-            <h1 className="font-display max-w-[22ch] text-4xl font-semibold leading-[1.08] tracking-tight md:text-[48px]">
-              A quieter place for your team to talk and share files
-            </h1>
-            <p className="mt-4 max-w-[52ch] text-[17px] leading-relaxed text-fog">
-              UpFilo gives every project its own workspace with channels,
-              instant messages, and file sharing. No accounts, no setup
-              ceremony. Name it, share the link, start talking.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Button
-                onClick={() =>
-                  document
-                    .getElementById("start")
-                    ?.scrollIntoView({ behavior: "smooth" })
-                }
-                className="h-11 px-5"
-              >
-                Start a workspace
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  document
-                    .getElementById("workspaces")
-                    ?.scrollIntoView({ behavior: "smooth" })
-                }
-                className="h-11 px-5"
-              >
-                <Search className="h-4 w-4" />
-                Find a workspace
-              </Button>
+        <div className="space-y-5 px-4 py-5">
+          <ExampleMessage name="Mara" time="10:24">
+            <p>Final cuts are in. The poster still needs a legal line.</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <ExampleFile name="poster-a2.pdf" size="8.1 MB" />
+              <ExampleFile name="teaser.mp4" size="64 MB" />
             </div>
-            <dl className="mt-8 flex flex-wrap gap-x-6 gap-y-4 border-t border-line pt-5 sm:gap-8">
-              <div>
-                <dt className="text-sm text-fog">Setup time</dt>
-                <dd className="mt-0.5 text-lg font-semibold">Under a minute</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-fog">Sign up</dt>
-                <dd className="mt-0.5 text-lg font-semibold">Not required</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-fog">File limit</dt>
-                <dd className="mt-0.5 text-lg font-semibold">100 MB each</dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* Honest preview, no floating decorations */}
-          <div className="rounded-[14px] border border-line bg-paper shadow-card">
-            <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-brand-ink">
-                <Hash className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold leading-tight">
-                  Design team
+          </ExampleMessage>
+          <ExampleMessage name="Priya" time="10:31">
+            <p>
+              On it.{" "}
+              <span className="rounded bg-brand-soft px-1 py-px font-semibold text-brand-deep">
+                @Mara
+              </span>{" "}
+              is the wordmark in this zip the current one?
+            </p>
+            <div className="mt-2.5">
+              <ExampleFile name="brand-kit.zip" size="22 MB" />
+            </div>
+          </ExampleMessage>
+          <ExampleMessage name="Mara" time="10:32">
+            <p>Yes, use that one everywhere.</p>
+          </ExampleMessage>
+        </div>
+        <div className="mx-3 mb-3 rounded-xl border border-line">
+          <div className="p-3 pb-2">
+            <div className="relative flex w-60 max-w-full items-center gap-2.5 overflow-hidden rounded-lg bg-wash p-2">
+              <FileGlyph name="press-shots.jpg" size={40} />
+              <div className="min-w-0">
+                <p className="truncate text-meta font-semibold">
+                  press-shots.jpg
                 </p>
-                <p className="text-[13px] text-fog">12 members, 5 here now</p>
+                <p className="text-xs text-fog">68% of 12 MB</p>
               </div>
-            </div>
-            <div className="space-y-4 px-4 py-4">
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-[13px] font-semibold text-ink">
-                  M
-                </div>
-                <div>
-                  <p className="text-[13px]">
-                    <span className="font-semibold">Mara</span>{" "}
-                    <span className="text-fog">10:24</span>
-                  </p>
-                  <p className="mt-0.5 text-sm leading-relaxed">
-                    Mockups for the new dashboard are in the gallery.
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-wash text-[13px] font-semibold text-ink">
-                  J
-                </div>
-                <div>
-                  <p className="text-[13px]">
-                    <span className="font-semibold">Jonas</span>{" "}
-                    <span className="text-fog">10:26</span>
-                  </p>
-                  <p className="mt-0.5 text-sm leading-relaxed">
-                    Reviewed. Left two notes on the sidebar spacing.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 rounded-[10px] border border-line bg-wash px-3 py-2.5">
-                <FolderOpen className="h-4 w-4 shrink-0 text-brand-deep" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
-                    design-system-v2.fig
-                  </p>
-                  <p className="text-[13px] text-fog">4.2 MB, shared by Mara</p>
-                </div>
-              </div>
+              <span className="absolute inset-x-0 bottom-0 h-[3px] origin-left scale-x-[0.68] bg-brand" />
             </div>
           </div>
-        </section>
+          <p className="px-3.5 pb-3 text-sm text-fog">Message launch-week</p>
+        </div>
+      </div>
+    </figure>
+  );
+}
 
-        {/* Workspaces — tiles */}
-        <section id="workspaces" className="border-t border-line pt-10">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-xl font-semibold tracking-tight">
-              Your workspaces
-            </h2>
-            <p className="text-sm text-fog">
-              {workspaces === undefined
-                ? "Loading"
-                : `${workspaces?.length ?? 0} total`}
-            </p>
-          </div>
-
-          <div className="mt-4">
-            {workspaces === undefined && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {[...Array(3)].map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-32 animate-pulse rounded-[14px] border border-line bg-wash"
-                  />
-                ))}
-              </div>
-            )}
-            {workspaces && workspaces.length === 0 && (
-              <div className="rounded-[14px] border border-dashed border-line px-4 py-10 text-center">
-                <p className="font-display text-lg font-semibold">
-                  No workspaces yet
-                </p>
-                <p className="mx-auto mt-1 max-w-[46ch] text-sm text-fog">
-                  Create your first one below. It takes about 20 seconds,
-                  then share the link with your team.
-                </p>
-              </div>
-            )}
-            {workspaces && workspaces.length > 0 && (
-              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {workspaces.map(
-                  (w: {
-                    _id: Id<"workspaces">;
-                    customId: string;
-                    name: string;
-                  }) => (
-                    <li key={w._id} className="group relative">
-                      <Link
-                        href={`/${w.customId}`}
-                        className="flex h-full min-h-[8.5rem] flex-col rounded-[14px] border border-line bg-paper p-4 hover:border-brand"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="font-display flex h-10 w-10 items-center justify-center rounded-[10px] bg-brand-soft text-lg font-semibold text-ink">
-                            {w.name.charAt(0).toUpperCase()}
-                          </div>
-                          <span className="rounded-md px-2 py-1 text-[13px] font-medium text-brand-deep opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                            Open
-                          </span>
-                        </div>
-                        <span className="mt-auto block truncate pt-3 text-[15px] font-semibold text-ink">
-                          {w.name}
-                        </span>
-                        <span className="block truncate text-[13px] text-fog">
-                          /{w.customId}
-                        </span>
-                      </Link>
-                      <button
-                        onClick={() => {
-                          setWorkspaceToDelete({ id: w._id, name: w.name });
-                          setDeleteDialogOpen(true);
-                        }}
-                        className="absolute bottom-3 right-3 rounded-lg border border-line bg-paper p-1.5 text-fog opacity-0 hover:text-destructive group-hover:opacity-100 focus:opacity-100"
-                        aria-label={`Delete ${w.name}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </li>
-                  )
-                )}
-              </ul>
-            )}
-          </div>
-        </section>
-
-        {/* Start — two simple panels */}
-        <section id="start" className="mt-10 grid gap-4 md:grid-cols-2">
-          <div className="rounded-[14px] border border-line p-5">
-            <h3 className="font-semibold tracking-tight">Create a workspace</h3>
-            <p className="mt-1 text-sm text-fog">
-              Pick a name. We handle channels and invites.
-            </p>
-            <div className="mt-4 space-y-3">
-              <Input
-                placeholder="e.g. Weekend project"
-                value={workspaceName}
-                onChange={(e) => setWorkspaceName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleCreateWorkspace();
-                }}
-                disabled={isPending}
-                className="h-11"
-              />
-              <Button
-                onClick={handleCreateWorkspace}
-                disabled={isPending || !workspaceName.trim()}
-                className="h-11 w-full"
-              >
-                <Plus className="h-4 w-4" />
-                {isPending ? "Creating" : "Create workspace"}
-              </Button>
-            </div>
-          </div>
-
-          <div className="rounded-[14px] border border-line p-5">
-            <h3 className="font-semibold tracking-tight">
-              Join an existing one
-            </h3>
-            <p className="mt-1 text-sm text-fog">
-              Ask a teammate for the workspace name or link.
-            </p>
-            <div className="mt-4 space-y-3">
-              <Input
-                placeholder="e.g. design-team"
-                value={joinWorkspaceId}
-                onChange={(e) => setJoinWorkspaceId(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleJoinWorkspace();
-                }}
-                className="h-11"
-              />
-              <Button
-                variant="outline"
-                onClick={handleJoinWorkspace}
-                disabled={!joinWorkspaceId.trim()}
-                className="h-11 w-full"
-              >
-                <Users className="h-4 w-4" />
-                Join workspace
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        <p className="mt-8 border-t border-line pt-5 text-center text-sm text-fog">
-          Free to start. No sign up. Messages and files stay in your workspace.
+function ExampleMessage({
+  name,
+  time,
+  children,
+}: {
+  name: string;
+  time: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex gap-3">
+      <UserAvatar name={name} />
+      <div className="min-w-0 text-body">
+        <p className="flex items-baseline gap-2 leading-5">
+          <span className="font-bold">{name}</span>
+          <span className="text-xs text-fog">{time}</span>
         </p>
-      </main>
-
-      <AlertDialog
-        open={deleteDialogOpen}
-        onOpenChange={(open) => {
-          setDeleteDialogOpen(open);
-          if (!open) setDeleteConfirmationName("");
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div>
-                <p>
-                  This removes “{workspaceToDelete?.name}” with all its
-                  channels, messages, and files. This cannot be undone.
-                </p>
-                <div className="mt-4 space-y-2">
-                  <label className="text-sm font-medium text-ink">
-                    Type “{workspaceToDelete?.name}” to confirm
-                  </label>
-                  <Input
-                    value={deleteConfirmationName}
-                    onChange={(e) => setDeleteConfirmationName(e.target.value)}
-                    placeholder="Workspace name"
-                    className="h-10"
-                  />
-                </div>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                setDeleteConfirmationName("");
-                setWorkspaceToDelete(null);
-              }}
-            >
-              Keep it
-            </AlertDialogCancel>
-            <Button
-              onClick={() => {
-                setDeleteDialogOpen(false);
-                setFinalConfirmDialogOpen(true);
-              }}
-              disabled={deleteConfirmationName !== workspaceToDelete?.name}
-              variant="destructive"
-            >
-              Continue
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={finalConfirmDialogOpen}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) setFinalConfirmDialogOpen(false);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Last check</AlertDialogTitle>
-            <AlertDialogDescription>
-              You are about to permanently delete “
-              {workspaceToDelete?.name}”. Everything in it will be gone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={isDeleting}
-              onClick={() => {
-                setFinalConfirmDialogOpen(false);
-                setDeleteDialogOpen(true);
-              }}
-            >
-              Go back
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteWorkspace}
-              disabled={isDeleting}
-              className="rounded-[10px] bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-            >
-              {isDeleting ? "Deleting" : "Yes, delete it"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {children}
+      </div>
     </div>
+  );
+}
+
+function ExampleFile({ name, size }: { name: string; size: string }) {
+  return (
+    <span className="inline-flex items-center gap-3 rounded-lg border border-line py-2.5 pl-3 pr-5">
+      <FileGlyph name={name} size={38} />
+      <span>
+        <span className="block text-sm font-semibold leading-5">{name}</span>
+        <span className="block text-meta text-fog">{size}</span>
+      </span>
+    </span>
+  );
+}
+
+function WorkspaceDirectory() {
+  const router = useRouter();
+  const workspaces = useQuery(api.workspaces.get) as
+    | WorkspaceSummary[]
+    | undefined;
+  const { mutate: deleteWorkspace, isPending: isDeleting } =
+    useDeleteWorkspace();
+  const [query, setQuery] = useState("");
+  const [toDelete, setToDelete] = useState<WorkspaceSummary | null>(null);
+
+  const needle = query.trim().toLowerCase();
+  // People paste whole invite links here, not just names.
+  const pasted = needle.replace(/^https?:\/\/[^/]+\//, "").split(/[?#/]/)[0];
+  const matches = (workspaces ?? []).filter(
+    (w) =>
+      !needle ||
+      w.name.toLowerCase().includes(needle) ||
+      (pasted !== "" && w.customId.includes(pasted))
+  );
+
+  return (
+    <section
+      aria-labelledby="workspaces-title"
+      className="border-t border-line bg-shell"
+    >
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2
+              id="workspaces-title"
+              className="text-3xl font-extrabold tracking-[-0.025em]"
+            >
+              Join a workspace
+            </h2>
+            <p className="mt-2 max-w-[52ch] text-body text-fog">
+              Every workspace on this server is listed here and open to anyone.
+            </p>
+          </div>
+          <form
+            className="relative sm:w-80"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (needle && matches[0]) router.push(`/${matches[0].customId}`);
+            }}
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Name or invite link"
+              aria-label="Find a workspace"
+              className="h-11 pl-10 sm:h-11"
+            />
+          </form>
+        </div>
+
+        <div className="mt-8">
+          {workspaces === undefined ? (
+            <div className="space-y-px overflow-hidden rounded-xl border border-line bg-paper">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex h-16 items-center gap-4 px-4">
+                  <div className="skeleton h-9 w-9" />
+                  <div className="skeleton h-4 w-44" />
+                </div>
+              ))}
+            </div>
+          ) : matches.length === 0 ? (
+            <p className="rounded-xl border border-line bg-paper px-5 py-8 text-body text-fog">
+              {workspaces.length === 0
+                ? "No workspaces yet. Name one above and it shows up here."
+                : `Nothing matches “${query.trim()}”. Check the spelling, or create it above.`}
+            </p>
+          ) : (
+            <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+              {matches.map((workspace) => (
+                <li
+                  key={workspace._id}
+                  className="group flex items-center pr-3 transition-colors focus-within:bg-wash hover:bg-wash"
+                >
+                  <Link
+                    href={`/${workspace.customId}`}
+                    className="flex min-h-16 min-w-0 flex-1 items-center gap-4 px-4 py-3 -outline-offset-2"
+                  >
+                    <UserAvatar name={workspace.name} />
+                    <span className="min-w-0 sm:w-72">
+                      <span className="block truncate text-[0.9375rem] font-bold">
+                        {workspace.name}
+                      </span>
+                      <span className="block truncate text-meta text-fog">
+                        /{workspace.customId}
+                      </span>
+                    </span>
+                    <span className="hidden min-w-0 flex-1 truncate text-sm text-fog sm:block">
+                      {workspace.description}
+                    </span>
+                    <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-fog transition-transform group-hover:translate-x-0.5 group-hover:text-brand-deep" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setToDelete(workspace)}
+                    className="icon-btn hover:!bg-danger-soft hover:!text-danger-deep"
+                    aria-label={`Delete ${workspace.name}`}
+                    title="Delete workspace"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(open) => !open && setToDelete(null)}
+        title={`Delete ${toDelete?.name ?? "workspace"}?`}
+        description="Every channel, message and file in it will be removed for everyone. This can't be undone."
+        typeToConfirm={toDelete?.name}
+        confirmLabel="Delete workspace"
+        isPending={isDeleting}
+        onConfirm={() => {
+          if (!toDelete) return;
+          deleteWorkspace(
+            { id: toDelete._id },
+            {
+              onSuccess: () => {
+                toast.success(`Deleted ${toDelete.name}`);
+                setToDelete(null);
+              },
+              onError: () =>
+                toast.error("The workspace was not deleted. Try again."),
+            }
+          );
+        }}
+      />
+    </section>
   );
 }

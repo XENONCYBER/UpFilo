@@ -1,50 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteFilesByUrls } from '@/lib/backblaze';
+import { deleteFilesByName } from '@/lib/backblaze';
 
-// API endpoint to delete multiple files from Backblaze B2
-// This should be called after deleting channels/groups to clean up associated files
-export async function POST(request: NextRequest) {
+export const maxDuration = 60;
+
+const MAX_URLS = 500;
+
+// Only our own relative stream URLs name a deletable file.
+function toStorageName(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const match = /^\/api\/stream\/([^/?#]+)$/.exec(url);
+  if (!match) return null;
   try {
-    const { fileUrls } = await request.json();
-
-    if (!fileUrls || !Array.isArray(fileUrls)) {
-      return NextResponse.json(
-        { error: 'fileUrls array is required' },
-        { status: 400 }
-      );
-    }
-
-    if (fileUrls.length === 0) {
-      return NextResponse.json({
-        success: true,
-        deleted: 0,
-        failed: 0,
-        message: 'No files to delete',
-      });
-    }
-
-    console.log(`Deleting ${fileUrls.length} files from B2...`);
-    
-    const result = await deleteFilesByUrls(fileUrls);
-
-    console.log(`Deletion complete: ${result.deleted} deleted, ${result.failed} failed`);
-
-    return NextResponse.json({
-      success: true,
-      deleted: result.deleted,
-      failed: result.failed,
-      message: `Deleted ${result.deleted} files, ${result.failed} failed`,
-    });
-
-  } catch (error) {
-    console.error('Bulk delete error:', error);
-    
-    return NextResponse.json(
-      { 
-        error: 'Failed to delete files',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
-    );
+    const name = decodeURIComponent(match[1]);
+    return /[\\/]/.test(name) || name === '.' || name === '..' ? null : name;
+  } catch {
+    return null;
   }
+}
+
+// Called after deleting messages, channels or workspaces to free storage.
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  const fileUrls: unknown = body?.fileUrls;
+
+  if (!Array.isArray(fileUrls)) {
+    return NextResponse.json({ error: 'fileUrls array is required' }, { status: 400 });
+  }
+  if (fileUrls.length > MAX_URLS) {
+    return NextResponse.json({ error: `At most ${MAX_URLS} files per request` }, { status: 400 });
+  }
+
+  const names = new Set<string>();
+  let invalid = 0;
+  for (const url of fileUrls) {
+    const name = toStorageName(url);
+    if (name) names.add(name);
+    else invalid++;
+  }
+  if (invalid > 0 && names.size === 0) {
+    return NextResponse.json({ error: 'No valid file URLs' }, { status: 400 });
+  }
+
+  const { deleted, failed } = await deleteFilesByName(Array.from(names));
+  return NextResponse.json({ success: true, deleted, failed: failed + invalid });
 }

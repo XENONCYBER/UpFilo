@@ -1,250 +1,315 @@
-import { useRef, useState, useCallback } from "react";
-import dynamic from "next/dynamic";
-import Quill from "quill";
-import { toast } from "sonner";
-import { Id } from "../../../convex/_generated/dataModel";
-import { uploadFiles, UploadedFile, UploadProgress, MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB, formatFileSize } from "@/lib/upload";
-import { useMentionParser } from "./mentions";
-import { useReply } from "../ReplyProvider";
-import { ReplyPreview } from "../ReplyPreview";
+"use client";
 
-const Editor = dynamic(() => import("@/components/workspace/editor"), {
+import dynamic from "next/dynamic";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { CornerUpLeft, X } from "lucide-react";
+import { toast } from "sonner";
+
+import { AttachmentTray } from "./attachment-tray";
+import type { EditorHandle, EditorValue } from "./editor";
+import { useReply } from "../ReplyProvider";
+import { Button } from "@/components/ui/button";
+import { cleanupStoredFiles } from "@/features/shared/api/cleanup-files";
+import {
+  formatFileSize,
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILE_SIZE_MB,
+  UploadedFile,
+  uploadFiles,
+  UploadProgress,
+} from "@/lib/upload";
+import { Id } from "../../../convex/_generated/dataModel";
+
+const Editor = dynamic(() => import("./editor"), {
   ssr: false,
+  loading: () => (
+    <div className="h-[5.5rem] rounded-xl border border-line bg-paper" />
+  ),
 });
+
+export const MAX_FILES_PER_MESSAGE = 10;
+
+export interface OutgoingMessage {
+  content: string;
+  richContent?: Record<string, unknown>;
+  replyToId?: Id<"messages">;
+  replyToContent?: string;
+  replyToUserName?: string;
+}
+
+export interface ComposerHandle {
+  addFiles: (files: File[]) => void;
+}
 
 interface ChatInputProps {
   channelId: string;
   placeholder: string;
-  onSendMessage: (content: string, richContent?: any, replyData?: {
-    replyToId: Id<"messages">;
-    replyToContent: string;
-    replyToUserName: string;
-  }) => void;
-  disabled?: boolean;
+  /** Must reject when the message was not saved, so nothing typed is lost. */
+  onSend: (message: OutgoingMessage) => Promise<void>;
+  handleRef?: React.Ref<ComposerHandle>;
 }
+
+// Unsent files per channel, so switching channels does not drop them.
+const pendingFiles = new Map<string, File[]>();
+
+const draftKey = (channelId: string) => `upfilo-draft-${channelId}`;
 
 const readDraft = (channelId: string) => {
   try {
-    const raw = sessionStorage.getItem(`upfilo-draft-${channelId}`);
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw);
-    return parsed?.ops ? parsed : undefined;
+    const parsed = JSON.parse(sessionStorage.getItem(draftKey(channelId)) ?? "");
+    return Array.isArray(parsed?.ops) ? parsed : undefined;
   } catch {
     return undefined;
   }
 };
 
-export const ChatInput = ({
+const writeDraft = (channelId: string, delta: unknown | null) => {
+  try {
+    if (delta) sessionStorage.setItem(draftKey(channelId), JSON.stringify(delta));
+    else sessionStorage.removeItem(draftKey(channelId));
+  } catch {
+    // Storage can be full or blocked. Typing must go on.
+  }
+};
+
+export function ChatInput({
   channelId,
   placeholder,
-  onSendMessage,
-  disabled = false,
-}: ChatInputProps) => {
-  const [editorKey, setEditorKey] = useState(0);
-  const [isPending, setIsPending] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<UploadProgress[]>([]);
-  const { parseMentions } = useMentionParser();
-  const { replyingTo, clearReply } = useReply();
-
-  const editorRef = useRef<Quill | null>(null);
-  const draftKey = `upfilo-draft-${channelId}`;
-  // Restored once per channel — ChatInput remounts on channel switch.
-  const [initialDraft] = useState(() => readDraft(channelId));
-
-  const handleDraftChange = useCallback(
-    (body: string, plainText: string) => {
-      try {
-        if (plainText.trim().length === 0) {
-          sessionStorage.removeItem(draftKey);
-        } else {
-          sessionStorage.setItem(draftKey, body);
-        }
-      } catch {
-        // Draft persistence must never break typing.
-      }
-    },
-    [draftKey]
+  onSend,
+  handleRef,
+}: ChatInputProps) {
+  const [files, setFiles] = useState<File[]>(
+    () => pendingFiles.get(channelId) ?? []
   );
+  const [progress, setProgress] = useState<UploadProgress[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [draft] = useState(() => readDraft(channelId));
+  const { replyingTo, setReplyingTo, clearReply } = useReply();
 
-  const clearDraft = useCallback(() => {
-    try {
-      sessionStorage.removeItem(draftKey);
-    } catch {
-      // Ignore storage failures.
-    }
-  }, [draftKey]);
+  const editorRef = useRef<EditorHandle | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
+  // Files that already reached storage. A retry only sends the ones that failed.
+  const uploadedRef = useRef(new Map<File, UploadedFile>());
 
-  const handleSubmit = async ({
-    body,
-    images,
-  }: {
-    body: string;
-    images: File[];
-  }) => {
-    try {
-      setIsPending(true);
-      editorRef.current?.enable(false);
+  useEffect(() => {
+    if (files.length > 0) pendingFiles.set(channelId, files);
+    else pendingFiles.delete(channelId);
+  }, [files, channelId]);
 
-      // Parse the rich content from Quill
-      let parsedContent: any = null;
-      let plainTextContent = "";
+  useEffect(() => {
+    if (!uploading) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [uploading]);
 
-      try {
-        parsedContent = JSON.parse(body);
-        // Extract plain text from Delta content
-        if (parsedContent?.ops) {
-          plainTextContent = parsedContent.ops
-            .map((op: any) => (typeof op.insert === "string" ? op.insert : ""))
-            .join("")
-            .trim();
-        }
-      } catch (e) {
-        // If parsing fails, treat as plain text
-        plainTextContent = body.trim();
-      }
+  useEffect(() => {
+    if (replyingTo) editorRef.current?.focus();
+  }, [replyingTo]);
 
-      // Check if we have any content to send
-      const hasTextContent = plainTextContent.length > 0;
-      const hasFileContent = images.length > 0;
-
-      if (!hasTextContent && !hasFileContent) {
-        return; // Don't send empty messages
-      }
-
-      // Upload files to Backblaze B2 if any
-      let uploadedFiles: UploadedFile[] = [];
-      if (hasFileContent) {
-        // Check sizes up front so oversized files fail fast with a clear
-        // reason instead of a generic error after a long upload.
-        const tooBig = images.filter((f) => f.size > MAX_FILE_SIZE_BYTES);
-        const empty = images.filter((f) => f.size === 0);
-        const sendable = images.filter(
-          (f) => f.size > 0 && f.size <= MAX_FILE_SIZE_BYTES
-        );
-        tooBig.forEach((f) =>
-          toast.error(
-            `"${f.name}" is ${formatFileSize(f.size)}. Files must be ${MAX_FILE_SIZE_MB} MB or smaller.`
-          )
-        );
-        empty.forEach((f) => toast.error(`"${f.name}" is empty.`));
-
-        if (sendable.length > 0) {
-          try {
-            // Initialize progress state immediately to show pending files
-            const initialProgress = sendable.map(file => ({
-              file,
-              progress: 0,
-              status: 'pending' as const
-            }));
-            setUploadProgress(initialProgress);
-
-            uploadedFiles = await uploadFiles(sendable, (progress) => {
-              setUploadProgress([...progress]); // Create new array to trigger re-render
-            });
-            if (uploadedFiles.length > 0) {
-              toast.success(
-                `${uploadedFiles.length} file(s) uploaded successfully`
-              );
-            }
-            // Clear progress after completion
-            setTimeout(() => {
-              setUploadProgress([]);
-            }, 2000);
-          } catch (error) {
-            console.error("File upload failed:", error);
-            toast.error(
-              error instanceof Error ? error.message : "Failed to upload files."
-            );
-            // Clear progress on error too
-            setUploadProgress([]);
-            // Continue without files rather than failing completely
-          }
-        } else {
-          setUploadProgress([]);
-        }
-      }
-
-      // Prepare rich content object
-      const richContent: any = {};
-
-      // Nothing sendable (e.g. every file was too large): stop here
-      // instead of posting an empty message.
-      if (!hasTextContent && uploadedFiles.length === 0) {
-        setEditorKey((prevKey) => prevKey + 1);
+  const addFiles = useCallback(
+    (incoming: File[]) => {
+      if (busyRef.current) {
+        toast.error("Wait for the current upload to finish, then add more.");
         return;
       }
-
-      if (parsedContent && hasTextContent) {
-        richContent.delta = parsedContent;
-        
-        // Extract mentions from the content
-        const mentions = parseMentions(plainTextContent);
-        if (mentions.length > 0) {
-          richContent.mentions = mentions;
+      const usable = incoming.filter((file) => {
+        if (file.size === 0) {
+          toast.error(`"${file.name}" is empty, so there is nothing to upload.`);
+          return false;
         }
+        if (file.size > MAX_FILE_SIZE_BYTES) {
+          toast.error(
+            `"${file.name}" is ${formatFileSize(file.size)}. The limit is ${MAX_FILE_SIZE_MB} MB per file.`
+          );
+          return false;
+        }
+        return true;
+      });
+      const room = MAX_FILES_PER_MESSAGE - files.length;
+      if (usable.length > room) {
+        toast.error(
+          `A message holds ${MAX_FILES_PER_MESSAGE} files. ${usable.length - Math.max(room, 0)} not added; send those next.`
+        );
       }
-
-      if (uploadedFiles.length > 0) {
-        richContent.attachments = uploadedFiles.map((file) => ({
-          name: file.name,
-          size: file.size,
-          type: file.type,
-          url: file.url, // Real URL from Backblaze B2
-        }));
+      if (room > 0 && usable.length > 0) {
+        setFiles((current) =>
+          [...current, ...usable].slice(0, MAX_FILES_PER_MESSAGE)
+        );
+        editorRef.current?.focus();
       }
+    },
+    [files.length]
+  );
 
-      // Send the message
-      const contentToSend = hasTextContent
-        ? plainTextContent
-        : uploadedFiles.length > 0
-          ? `Shared ${uploadedFiles.length} file${uploadedFiles.length > 1 ? "s" : ""}`
-          : "";
+  useImperativeHandle(handleRef, () => ({ addFiles }), [addFiles]);
 
-      // Prepare reply data if replying to a message
-      const replyData = replyingTo ? {
-        replyToId: replyingTo._id,
-        replyToContent: replyingTo.content,
-        replyToUserName: replyingTo.userName,
-      } : undefined;
+  const removeFile = (file: File) => {
+    const stored = uploadedRef.current.get(file);
+    uploadedRef.current.delete(file);
+    setFiles((current) => current.filter((f) => f !== file));
+    setProgress((current) => current.filter((p) => p.file !== file));
+    if (stored) void cleanupStoredFiles([stored.url]);
+  };
 
-      await onSendMessage(
-        contentToSend,
-        Object.keys(richContent).length > 0 ? richContent : undefined,
-        replyData
+  /** Uploads what is missing. False means: stop, and keep everything here. */
+  const uploadPending = async () => {
+    const pending = files.filter((file) => !uploadedRef.current.has(file));
+    if (pending.length === 0) return true;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const settled = progress.filter((p) => p.status === "completed");
+    setUploading(true);
+    try {
+      const { uploaded, failed } = await uploadFiles(
+        pending,
+        (next) => setProgress([...settled, ...next]),
+        { signal: controller.signal }
       );
+      const failedFiles = new Set(failed.map((f) => f.file));
+      pending
+        .filter((file) => !failedFiles.has(file))
+        .forEach((file, i) => uploadedRef.current.set(file, uploaded[i]));
 
-      // Clear reply state after sending
-      if (replyingTo) {
-        clearReply();
+      if (controller.signal.aborted) {
+        setProgress((current) =>
+          current.filter((p) => p.status === "completed")
+        );
+        return false;
       }
-
-      // Sent — drop the saved draft for this channel.
-      clearDraft();
-
-      // Reset the editor AFTER everything is done for better UX
-      setEditorKey((prevKey) => prevKey + 1);
-    } catch (error) {
-      console.error("Failed to send message:", error);
-      toast.error("Failed to send message");
+      if (failed.length > 0) {
+        toast.error(
+          failed.length === 1
+            ? failed[0].error
+            : `${failed.length} files did not upload. ${failed[0].error}`,
+          {
+            description:
+              "Nothing was sent. Press send to retry, or remove the file.",
+            duration: 8000,
+          }
+        );
+        return false;
+      }
+      return true;
     } finally {
-      setIsPending(false);
-      editorRef.current?.enable(true);
+      setUploading(false);
+      abortRef.current = null;
     }
   };
 
-  return (
-    <div className="flex flex-col gap-2">
-      <ReplyPreview />
-      <Editor
-        key={editorKey}
-        placeholder={placeholder}
-        onSubmit={handleSubmit}
-        disabled={disabled || isPending}
-        innerRef={editorRef}
-        uploadProgress={uploadProgress}
-        defaultValue={initialDraft}
-        onContentChange={handleDraftChange}
-      />
-    </div>
+  const handleSubmit = async ({ delta, text, mentions }: EditorValue) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      if (files.length > 0 && !(await uploadPending())) return;
+
+      const attachments = files.map((file) => {
+        const { name, size, type, url } = uploadedRef.current.get(file)!;
+        return { name, size, type, url };
+      });
+      const richContent: Record<string, unknown> = {};
+      if (text) richContent.delta = delta;
+      if (mentions.length > 0) richContent.mentions = mentions;
+      if (attachments.length > 0) richContent.attachments = attachments;
+
+      const sentReply = replyingTo;
+      const sentFiles = files;
+
+      // Clear first so the next message can be typed while this one saves.
+      editorRef.current?.clear();
+      setFiles([]);
+      setProgress([]);
+      clearReply();
+
+      try {
+        await onSend({
+          content:
+            text ||
+            `Shared ${attachments.length} file${attachments.length === 1 ? "" : "s"}`,
+          richContent,
+          replyToId: sentReply?._id,
+          replyToContent: sentReply?.content.slice(0, 200),
+          replyToUserName: sentReply?.userName,
+        });
+        uploadedRef.current.clear();
+        writeDraft(channelId, null);
+      } catch (error) {
+        console.error("Failed to send message:", error);
+        editorRef.current?.restore(delta);
+        setFiles(sentFiles);
+        setReplyingTo(sentReply);
+        toast.error("Message not sent. Check your connection and try again.");
+      }
+    } finally {
+      busyRef.current = false;
+    }
+  };
+
+  const progressByFile = useMemo(
+    () => new Map(progress.map((p) => [p.file, p])),
+    [progress]
   );
-};
+
+  return (
+    <Editor
+      handleRef={editorRef}
+      placeholder={placeholder}
+      defaultValue={draft}
+      locked={uploading}
+      hasFiles={files.length > 0}
+      onFiles={addFiles}
+      onSubmit={handleSubmit}
+      onCancel={clearReply}
+      onChange={({ delta, text }) =>
+        writeDraft(channelId, text.trim() ? delta : null)
+      }
+      busyAction={
+        uploading ? (
+          <Button
+            variant="outline"
+            className="h-8"
+            onClick={() => abortRef.current?.abort()}
+          >
+            Cancel upload
+          </Button>
+        ) : undefined
+      }
+    >
+      {replyingTo && (
+        <div className="flex items-center gap-2 border-b border-line py-1 pl-3.5 pr-1.5 text-meta">
+          <CornerUpLeft className="h-3.5 w-3.5 shrink-0 text-fog" />
+          <p className="min-w-0 flex-1 truncate text-fog">
+            Replying to{" "}
+            <span className="font-semibold text-ink">
+              {replyingTo.userName}
+            </span>
+            : {replyingTo.content}
+          </p>
+          <button
+            type="button"
+            onClick={clearReply}
+            className="icon-btn"
+            aria-label="Cancel reply"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <AttachmentTray
+        files={files}
+        progress={progressByFile}
+        uploading={uploading}
+        onRemove={removeFile}
+      />
+    </Editor>
+  );
+}

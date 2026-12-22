@@ -1,5 +1,26 @@
-import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { scanChannelMessages } from "./scan";
+import type { Id } from "./_generated/dataModel";
+
+const MAX_NAME_LENGTH = 64;
+
+// Trimmed, non-empty, not too long and not used by another workspace.
+async function validateName(ctx: MutationCtx, raw: string, selfId?: Id<"workspaces">) {
+    const name = raw.trim();
+    if (!name) throw new ConvexError("Workspace name is required");
+    if (name.length > MAX_NAME_LENGTH) {
+        throw new ConvexError(`Workspace name must be ${MAX_NAME_LENGTH} characters or fewer`);
+    }
+    const matches = await ctx.db
+        .query("workspaces")
+        .withIndex("by_name", (q) => q.eq("name", name))
+        .collect();
+    if (matches.some((w) => w._id !== selfId)) {
+        throw new ConvexError("Workspace name already exists");
+    }
+    return name;
+}
 
 // Generate URL-friendly custom ID from name
 export const generateCustomId = (name: string) => {
@@ -23,17 +44,12 @@ export const create = mutation({
         //     throw new Error("Unauthorized");
         // }
 
-        let customId = args.workspaceId || generateCustomId(args.name);
-        
-        // Check if name already exists
-        const existingByName = await ctx.db
-            .query("workspaces")
-            .withIndex("by_name", (q: any) => q.eq("name", args.name))
-            .first();
-        
-        if (existingByName) {
-            throw new Error("Workspace name already exists");
-        }
+        const name = await validateName(ctx, args.name);
+        // Names without latin letters or digits leave nothing to slug.
+        const baseId =
+            generateCustomId(args.workspaceId || name).slice(0, MAX_NAME_LENGTH) ||
+            `workspace-${Math.random().toString(36).slice(2, 8)}`;
+        let customId = baseId;
         
         // Check if customId already exists, generate new one if needed
         let existingByCustomId = await ctx.db
@@ -43,7 +59,7 @@ export const create = mutation({
         
         // If customId exists, append random suffix
         while (existingByCustomId) {
-            customId = `${generateCustomId(args.name)}-${Math.floor(Math.random() * 1000)}`;
+            customId = `${baseId}-${Math.floor(Math.random() * 10000)}`;
             existingByCustomId = await ctx.db
                 .query("workspaces")
                 .withIndex("by_custom_id", (q: any) => q.eq("customId", customId))
@@ -53,7 +69,7 @@ export const create = mutation({
         const now = Date.now();
 
         const workspaceId = await ctx.db.insert("workspaces", {
-            name: args.name, 
+            name,
             customId,
             description: args.description,
             createdAt: now,
@@ -101,7 +117,7 @@ export const update = mutation({
         };
 
         if (args.name !== undefined) {
-            updates.name = args.name;
+            updates.name = await validateName(ctx, args.name, args.id);
         }
 
         if (args.description !== undefined) {
@@ -262,7 +278,6 @@ export const getActiveUsers = query({
             .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
             .collect();
 
-        const channelIds = channels.map(channel => channel._id);
         const activeUsers = new Map<string, {
             userName: string;
             lastActivity: number;
@@ -270,23 +285,21 @@ export const getActiveUsers = query({
         }>();
 
         // Get recent messages from all channels
-        for (const channelId of channelIds) {
+        for (const channel of channels) {
             const recentMessages = await ctx.db
                 .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .filter((q) => q.gte(q.field("createdAt"), cutoffTime))
+                .withIndex("by_channel_id", (q) =>
+                    q.eq("channelId", channel._id).gte("_creationTime", cutoffTime))
                 .collect();
 
             // Track user activity
             recentMessages.forEach(message => {
                 const existing = activeUsers.get(message.userName);
-                if (!existing || message.createdAt > existing.lastActivity) {
-                    activeUsers.set(message.userName, {
-                        userName: message.userName,
-                        lastActivity: message.createdAt,
-                        messageCount: (existing?.messageCount || 0) + 1,
-                    });
-                }
+                activeUsers.set(message.userName, {
+                    userName: message.userName,
+                    lastActivity: Math.max(message.createdAt, existing?.lastActivity || 0),
+                    messageCount: (existing?.messageCount || 0) + 1,
+                });
             });
         }
 
@@ -310,7 +323,6 @@ export const getAllWorkspaceUsers = query({
             .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
             .collect();
 
-        const channelIds = channels.map(channel => channel._id);
         const allUsers = new Map<string, {
             userName: string;
             lastActivity: number;
@@ -318,42 +330,34 @@ export const getAllWorkspaceUsers = query({
             isActive: boolean;
         }>();
 
-        // Get all messages from all channels to find all users
-        for (const channelId of channelIds) {
-            const messages = await ctx.db
-                .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .collect();
+        const activeAfter = Date.now() - 5 * 60 * 1000;
 
-            // Track all users who have sent messages
-            messages.forEach(message => {
-                const existing = allUsers.get(message.userName);
-                const now = Date.now();
-                const isActive = (now - message.createdAt) < (5 * 60 * 1000); // Active if message sent in last 5 minutes
-                
-                if (!existing || message.createdAt > existing.lastActivity) {
-                    allUsers.set(message.userName, {
-                        userName: message.userName,
-                        lastActivity: message.createdAt,
-                        messageCount: (existing?.messageCount || 0) + 1,
-                        isActive: isActive || (existing?.isActive || false),
-                    });
-                }
+        // Everyone who has posted (bounded scan, newest first)
+        await scanChannelMessages(ctx, channels, {}, (message) => {
+            const existing = allUsers.get(message.userName);
+            const lastActivity = Math.max(message.createdAt, existing?.lastActivity || 0);
+            allUsers.set(message.userName, {
+                userName: message.userName,
+                lastActivity,
+                messageCount: (existing?.messageCount || 0) + 1,
+                isActive: lastActivity > activeAfter,
             });
-        }
+            return 0;
+        });
 
-        // Add some default users for demo purposes if no users found
-        if (allUsers.size === 0) {
-            const defaultUsers = [
-                { userName: "john_doe", lastActivity: Date.now() - 10000, messageCount: 0, isActive: false },
-                { userName: "jane_smith", lastActivity: Date.now() - 30000, messageCount: 0, isActive: false },
-                { userName: "alex_chen", lastActivity: Date.now() - 60000, messageCount: 0, isActive: false },
-                { userName: "sarah_wilson", lastActivity: Date.now() - 120000, messageCount: 0, isActive: false },
-                { userName: "mike_brown", lastActivity: Date.now() - 300000, messageCount: 0, isActive: false },
-            ];
-
-            defaultUsers.forEach(user => {
-                allUsers.set(user.userName, user);
+        // ...and everyone who has joined, even without posting
+        const presences = await ctx.db
+            .query("userPresence")
+            .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
+            .collect();
+        for (const presence of presences) {
+            const existing = allUsers.get(presence.userName);
+            const online = presence.status !== "offline" && presence.lastSeen > activeAfter;
+            allUsers.set(presence.userName, {
+                userName: presence.userName,
+                lastActivity: Math.max(presence.lastSeen, existing?.lastActivity || 0),
+                messageCount: existing?.messageCount || 0,
+                isActive: online || (existing?.isActive ?? false),
             });
         }
 
@@ -395,7 +399,8 @@ export const updateUserPresence = mutation({
             await ctx.db.patch(existingPresence._id, {
                 status: args.status,
                 lastSeen: now,
-                currentChannel: args.currentChannel,
+                // A heartbeat without a channel must not erase the current one.
+                ...(args.currentChannel !== undefined && { currentChannel: args.currentChannel }),
             });
             return existingPresence._id;
         } else {
@@ -448,8 +453,8 @@ export const getActiveUsersWithPresence = query({
         for (const channelId of channelIds) {
             const recentMessages = await ctx.db
                 .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .filter((q) => q.gte(q.field("createdAt"), cutoffTime))
+                .withIndex("by_channel_id", (q) =>
+                    q.eq("channelId", channelId).gte("_creationTime", cutoffTime))
                 .collect();
 
             recentMessages.forEach(message => {
