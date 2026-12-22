@@ -13,11 +13,31 @@ function clampLimit(limit: number | undefined, fallback: number, max: number) {
 
 type Category = "images" | "videos" | "audio" | "documents";
 
-function categoryOf(type: unknown): Category {
-    const mime = typeof type === "string" ? type : "";
-    if (mime.startsWith("image/")) return "images";
-    if (mime.startsWith("video/")) return "videos";
-    if (mime.startsWith("audio/")) return "audio";
+const EXT_KIND: Record<string, Category> = {
+    jpg: "images", jpeg: "images", png: "images", gif: "images", webp: "images",
+    avif: "images", bmp: "images", ico: "images", svg: "images", heic: "images",
+    heif: "images", tif: "images", tiff: "images",
+    mp4: "videos", m4v: "videos", webm: "videos", mov: "videos", avi: "videos",
+    mkv: "videos", ogv: "videos",
+    mp3: "audio", wav: "audio", ogg: "audio", oga: "audio", m4a: "audio",
+    aac: "audio", opus: "audio", flac: "audio",
+};
+
+// Same buckets as the file list. A missing type falls back to the extension,
+// and Windows' video/mp2t label on .ts/.tsx stays a document. Otherwise a
+// file is dropped by whichever side disagrees.
+function categoryOf(type: unknown, name?: unknown): Category {
+    const mime = typeof type === "string" ? type.split(";")[0].trim().toLowerCase() : "";
+    const fileName = typeof name === "string" ? name.toLowerCase() : "";
+    if ((fileName.endsWith(".ts") || fileName.endsWith(".tsx")) && mime === "video/mp2t") {
+        return "documents";
+    }
+    const ext = fileName.slice(fileName.lastIndexOf(".") + 1);
+    const resolved = mime && mime !== "application/octet-stream" ? mime : "";
+    if (resolved.startsWith("image/")) return "images";
+    if (resolved.startsWith("video/")) return "videos";
+    if (resolved.startsWith("audio/")) return "audio";
+    if (!resolved && EXT_KIND[ext]) return EXT_KIND[ext];
     return "documents";
 }
 
@@ -33,7 +53,7 @@ function mediaOf(message: Doc<"messages">) {
                 url: attachment.url,
                 type: String(attachment.type ?? ""),
                 size: attachment.size,
-                category: categoryOf(attachment.type),
+                category: categoryOf(attachment.type, attachment.name),
                 messageId: message._id,
                 channelId: message.channelId,
                 uploadedBy: message.userName,
@@ -47,6 +67,17 @@ function workspaceChannels(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
         .query("channels")
         .withIndex("by_workspace_id", (q) => q.eq("workspaceId", workspaceId))
         .collect();
+}
+
+// Drop channels the caller cannot show before scanning. Otherwise their hits
+// fill `limit` and crowd out messages the reader is allowed to see.
+function omitChannels(
+    channels: Doc<"channels">[],
+    excludeChannelIds: Id<"channels">[] | undefined,
+) {
+    if (!excludeChannelIds?.length) return channels;
+    const hidden = new Set<string>(excludeChannelIds);
+    return channels.filter((channel) => !hidden.has(channel._id));
 }
 
 const hasAttachments = (richContent: any) =>
@@ -189,11 +220,15 @@ export const getWorkspaceMedia = query({
         workspaceId: v.id("workspaces"),
         mediaType,
         limit: v.optional(v.number()),
+        excludeChannelIds: v.optional(v.array(v.id("channels"))),
     },
     handler: async (ctx, args) => {
         const limit = clampLimit(args.limit, Infinity, 5000);
         const media: Array<ReturnType<typeof mediaOf>[number] & { messageContent: string }> = [];
-        const channels = await workspaceChannels(ctx, args.workspaceId);
+        const channels = omitChannels(
+            await workspaceChannels(ctx, args.workspaceId),
+            args.excludeChannelIds,
+        );
 
         await scanChannelMessages(ctx, channels, { maxMatches: limit }, (message) => {
             const found = mediaOf(message).filter((item) =>
@@ -211,10 +246,14 @@ export const getWorkspaceMedia = query({
 export const getWorkspaceMediaStats = query({
     args: {
         workspaceId: v.id("workspaces"),
+        excludeChannelIds: v.optional(v.array(v.id("channels"))),
     },
     handler: async (ctx, args) => {
         const stats = { total: 0, images: 0, videos: 0, audio: 0, documents: 0, totalSize: 0 };
-        const channels = await workspaceChannels(ctx, args.workspaceId);
+        const channels = omitChannels(
+            await workspaceChannels(ctx, args.workspaceId),
+            args.excludeChannelIds,
+        );
 
         await scanChannelMessages(ctx, channels, {}, (message) => {
             for (const item of mediaOf(message)) {
@@ -300,6 +339,21 @@ export const editMessage = mutation({
             isEdited: true,
         });
 
+        // Replies keep a copy of this text. Without this they keep quoting
+        // the wording from before the edit.
+        const replyToContent = args.content.slice(0, 200);
+        if (message.content.slice(0, 200) !== replyToContent) {
+            const children = await ctx.db
+                .query("messages")
+                .withIndex("by_reply_to", (q) => q.eq("replyToId", args.messageId))
+                .collect();
+            for (const child of children) {
+                if (child.replyToContent !== replyToContent) {
+                    await ctx.db.patch(child._id, { replyToContent });
+                }
+            }
+        }
+
         return args.messageId;
     },
 });
@@ -383,6 +437,7 @@ export const searchWorkspaceMessages = query({
         workspaceId: v.id("workspaces"),
         searchQuery: v.string(),
         limit: v.optional(v.number()),
+        excludeChannelIds: v.optional(v.array(v.id("channels"))),
     },
     handler: async (ctx, args) => {
         const needle = args.searchQuery.trim().toLowerCase();
@@ -390,7 +445,10 @@ export const searchWorkspaceMessages = query({
 
         const limit = clampLimit(args.limit, 50, 500);
         const matches: Array<Doc<"messages"> & { channelName: string; channelType: string }> = [];
-        const channels = await workspaceChannels(ctx, args.workspaceId);
+        const channels = omitChannels(
+            await workspaceChannels(ctx, args.workspaceId),
+            args.excludeChannelIds,
+        );
         await scanChannelMessages(
             ctx,
             channels,
@@ -414,6 +472,7 @@ export const searchWorkspaceFiles = query({
         searchQuery: v.string(),
         fileType: mediaType,
         limit: v.optional(v.number()),
+        excludeChannelIds: v.optional(v.array(v.id("channels"))),
     },
     handler: async (ctx, args) => {
         const needle = args.searchQuery.trim().toLowerCase();
@@ -421,7 +480,10 @@ export const searchWorkspaceFiles = query({
 
         const limit = clampLimit(args.limit, 50, 500);
         const files: Array<ReturnType<typeof mediaOf>[number] & { channelName: string }> = [];
-        const channels = await workspaceChannels(ctx, args.workspaceId);
+        const channels = omitChannels(
+            await workspaceChannels(ctx, args.workspaceId),
+            args.excludeChannelIds,
+        );
         await scanChannelMessages(ctx, channels, { maxMatches: limit }, (message, channel) => {
             const found = mediaOf(message).filter((item) =>
                 item.name.toLowerCase().includes(needle) &&
@@ -441,6 +503,7 @@ export const getMentions = query({
         workspaceId: v.id("workspaces"),
         userName: v.string(),
         limit: v.optional(v.number()),
+        excludeChannelIds: v.optional(v.array(v.id("channels"))),
     },
     handler: async (ctx, args) => {
         const me = args.userName.trim().toLowerCase();
@@ -453,7 +516,10 @@ export const getMentions = query({
 
         const limit = clampLimit(args.limit, 30, 100);
         const results: Array<Doc<"messages"> & { channelName: string; reason: "mention" | "reply" }> = [];
-        const channels = await workspaceChannels(ctx, args.workspaceId);
+        const channels = omitChannels(
+            await workspaceChannels(ctx, args.workspaceId),
+            args.excludeChannelIds,
+        );
         await scanChannelMessages(
             ctx,
             channels,

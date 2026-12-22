@@ -96,10 +96,16 @@ export function ChannelView({
   const { mutate: sendMessage } = useSendMessage({ channelId: channel._id });
   const { data, isLoading, isLoadingMore } = useGetMessages({
     channelId: channel._id,
-    limit,
+    // One past the page. Otherwise a channel with exactly 50, 100, … messages
+    // offers "Show older messages" when there is nothing older.
+    limit: limit + 1,
   });
-  const messages = useMemo(() => (data ?? []) as ChatMessage[], [data]);
-  const hasOlder = messages.length >= limit && limit < MAX_LOADED;
+  const fetched = useMemo(() => (data ?? []) as ChatMessage[], [data]);
+  const hasOlder = fetched.length > limit && limit < MAX_LOADED;
+  const messages = useMemo(
+    () => (fetched.length > limit ? fetched.slice(1) : fetched),
+    [fetched, limit]
+  );
 
   const messageIds = useMemo(() => messages.map((m) => m._id), [messages]);
   const replyCounts = useQuery(

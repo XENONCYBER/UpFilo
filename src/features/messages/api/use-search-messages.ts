@@ -29,12 +29,13 @@ interface UseSearchWorkspaceMessagesProps {
   workspaceId?: Id<"workspaces"> | null;
   searchQuery: string;
   limit?: number;
+  excludeChannelIds?: Id<"channels">[];
 }
 
-export const useSearchWorkspaceMessages = ({ workspaceId, searchQuery, limit }: UseSearchWorkspaceMessagesProps) => {
+export const useSearchWorkspaceMessages = ({ workspaceId, searchQuery, limit, excludeChannelIds }: UseSearchWorkspaceMessagesProps) => {
   const data = useQuery(
     api.messages.searchWorkspaceMessages, 
-    workspaceId && searchQuery.trim() ? { workspaceId, searchQuery, limit } : "skip"
+    workspaceId && searchQuery.trim() ? { workspaceId, searchQuery, limit, excludeChannelIds } : "skip"
   );
   // A skipped query is not loading.
   const isLoading = !!workspaceId && !!searchQuery.trim() && data === undefined;
@@ -47,12 +48,13 @@ interface UseSearchWorkspaceFilesProps {
   searchQuery: string;
   fileType?: "all" | "images" | "videos" | "audio" | "documents";
   limit?: number;
+  excludeChannelIds?: Id<"channels">[];
 }
 
-export const useSearchWorkspaceFiles = ({ workspaceId, searchQuery, fileType = "all", limit }: UseSearchWorkspaceFilesProps) => {
+export const useSearchWorkspaceFiles = ({ workspaceId, searchQuery, fileType = "all", limit, excludeChannelIds }: UseSearchWorkspaceFilesProps) => {
   const data = useQuery(
     api.messages.searchWorkspaceFiles, 
-    workspaceId && searchQuery.trim() ? { workspaceId, searchQuery, fileType, limit } : "skip"
+    workspaceId && searchQuery.trim() ? { workspaceId, searchQuery, fileType, limit, excludeChannelIds } : "skip"
   );
   // A skipped query is not loading.
   const isLoading = !!workspaceId && !!searchQuery.trim() && data === undefined;

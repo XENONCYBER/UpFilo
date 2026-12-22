@@ -15,7 +15,11 @@ import { downloadUrl, ViewableFile } from "./files/file-viewer";
 import { Highlight } from "./highlight";
 import { PanelHeader } from "./panel-header";
 import { Input } from "@/components/ui/input";
-import { useGetWorkspaceMedia } from "@/features/messages/api/use-get-workspace-media";
+import {
+  useGetWorkspaceMedia,
+  useGetWorkspaceMediaStats,
+} from "@/features/messages/api/use-get-workspace-media";
+import { channelIdList } from "@/lib/channels";
 import { formatRelativeDate } from "@/lib/format";
 import { formatFileSize, getFileKind } from "@/lib/upload";
 import { cn } from "@/lib/utils";
@@ -99,7 +103,17 @@ export function MediaGallery({
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
 
-  const result = useGetWorkspaceMedia({ workspaceId, limit: 500 }) as
+  const excludeChannelIds = channelIdList(hiddenChannelIds);
+  // Counts come from the whole workspace. The list for one tab must not be
+  // cut off by newer files of another kind: the newest 500 images used to
+  // hide every older document.
+  const stats = useGetWorkspaceMediaStats({ workspaceId, excludeChannelIds });
+  const result = useGetWorkspaceMedia({
+    workspaceId,
+    mediaType: filter,
+    limit: 500,
+    excludeChannelIds,
+  }) as
     | SharedFile[]
     | undefined;
 
@@ -108,9 +122,7 @@ export function MediaGallery({
     [result, hiddenChannelIds]
   );
   const count = (id: Filter) =>
-    id === "all"
-      ? (all?.length ?? 0)
-      : (all?.filter((file) => categoryOf(file) === id).length ?? 0);
+    stats ? stats[id === "all" ? "total" : id] : 0;
 
   const needle = query.trim().toLowerCase();
   const files = (all ?? []).filter(
@@ -120,15 +132,16 @@ export function MediaGallery({
         file.name.toLowerCase().includes(needle) ||
         file.uploadedBy.toLowerCase().includes(needle))
   );
-  const totalSize = (all ?? []).reduce((sum, f) => sum + (f.size ?? 0), 0);
+  const totalSize = stats?.totalSize ?? 0;
+  const totalCount = stats?.total;
 
   return (
     <div className="flex h-full flex-col">
       <PanelHeader
         title="Files"
         subtitle={
-          all && all.length > 0
-            ? `${all.length} shared, ${formatFileSize(totalSize)}`
+          totalCount
+            ? `${totalCount} shared, ${formatFileSize(totalSize)}`
             : undefined
         }
       >
@@ -170,7 +183,7 @@ export function MediaGallery({
               )}
             >
               {label}
-              {all && (
+              {stats && (
                 <span className="ml-1.5 font-medium">
                   {count(id)}
                 </span>
@@ -202,11 +215,11 @@ export function MediaGallery({
           </div>
         ) : files.length === 0 ? (
           <p className="max-w-[46ch] py-3 text-body text-fog">
-            {all.length === 0
-              ? "No files yet. Anything attached to a message in a channel is collected here."
-              : needle
-                ? `No files match “${query.trim()}”.`
-                : `No ${filter} have been shared yet.`}
+            {needle
+              ? `No files match “${query.trim()}”.`
+              : filter !== "all" && stats?.[filter] === 0
+                ? `No ${filter} have been shared yet.`
+                : "No files yet. Anything attached to a message in a channel is collected here."}
           </p>
         ) : view === "grid" ? (
           <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">

@@ -12,6 +12,7 @@ import {
   useSearchWorkspaceFiles,
   useSearchWorkspaceMessages,
 } from "@/features/messages/api/use-search-messages";
+import { channelIdList } from "@/lib/channels";
 import { formatRelativeDate } from "@/lib/format";
 import { formatFileSize } from "@/lib/upload";
 import { cn } from "@/lib/utils";
@@ -40,16 +41,19 @@ export function SearchModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const searchQuery = useDeferredValue(query.trim());
 
+  const excludeChannelIds = channelIdList(hiddenChannelIds);
   const messageSearch = useSearchWorkspaceMessages({
     workspaceId,
     searchQuery,
     limit: 50,
+    excludeChannelIds,
   });
   const fileSearch = useSearchWorkspaceFiles({
     workspaceId,
     searchQuery,
     fileType: "all",
     limit: 50,
+    excludeChannelIds,
   });
 
   const isVisible = (item: { channelId: string }) =>

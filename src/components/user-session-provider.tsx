@@ -14,7 +14,7 @@ interface UserSessionContextType {
   /** Restores the name saved for a workspace. False when there is none. */
   loadUserName: (workspaceId: string) => boolean;
   saveUserName: (workspaceId: string, name: string) => void;
-  clearUserName: (workspaceId: string) => void;
+  clearUserName: (workspaceId: string, options?: { keepShown?: boolean }) => void;
 }
 
 const UserSessionContext = createContext<UserSessionContextType | undefined>(
@@ -46,8 +46,10 @@ export function UserSessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const clearUserName = useCallback((workspaceId: string) => {
-    setUserName(null);
+  const clearUserName = useCallback((workspaceId: string, options?: { keepShown?: boolean }) => {
+    // Leaving still has this page on screen. Clearing the shown name here
+    // mounts the non-dismissible join dialog until the next route paints.
+    if (!options?.keepShown) setUserName(null);
     try {
       sessionStorage.removeItem(storageKey(workspaceId));
     } catch {

@@ -59,3 +59,7 @@ export const lockedChannelIds = (tree: ChannelTree | undefined) =>
       .filter(isFolderLocked)
       .flatMap((folder) => folder.channels.map((c) => c._id))
   );
+
+/** Query arg for `lockedChannelIds`. Undefined when there is nothing to hide. */
+export const channelIdList = (ids: Set<string>): Id<"channels">[] | undefined =>
+  ids.size === 0 ? undefined : (Array.from(ids) as Id<"channels">[]);

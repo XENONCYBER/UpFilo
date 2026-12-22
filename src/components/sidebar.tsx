@@ -94,7 +94,7 @@ export function Sidebar({
       }).catch(() => {});
     }
     router.push("/");
-    clearUserName(workspace._id);
+    clearUserName(workspace._id, { keepShown: true });
   };
 
   const nav = [

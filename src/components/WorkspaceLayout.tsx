@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -178,8 +179,20 @@ function Workspace({
 
   // Start in the channel from the address bar, or the first open one. Runs
   // again when the open channel is deleted, by anyone.
+  const seenTree = useRef<ChannelTree | undefined>(undefined);
+  const seenSelection = useRef<string | null>(null);
   useEffect(() => {
-    if (!tree || (selectedId && findChannel(tree, selectedId))) return;
+    if (!tree) return;
+    const treeChanged = seenTree.current !== tree;
+    const selectionChanged = seenSelection.current !== selectedId;
+    seenTree.current = tree;
+    seenSelection.current = selectedId;
+
+    if (selectedId && findChannel(tree, selectedId)) return;
+    // Creating a channel returns its id before this query lists it. The id is
+    // not a deleted channel; resetting here sends the reader back to the first one.
+    if (selectedId && selectionChanged && !treeChanged) return;
+
     const fromUrl = readChannelParam();
     const linked = fromUrl ? findChannel(tree, fromUrl) : null;
     if (linked && !(linked.folder && isFolderLocked(linked.folder))) {

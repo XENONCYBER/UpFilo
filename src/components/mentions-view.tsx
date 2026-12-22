@@ -5,6 +5,7 @@ import { AtSign, CornerUpLeft } from "lucide-react";
 
 import { PanelHeader } from "./panel-header";
 import { UserAvatar } from "./user-avatar";
+import { channelIdList } from "@/lib/channels";
 import { formatRelativeDate } from "@/lib/format";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
@@ -26,6 +27,7 @@ export function MentionsView({
     workspaceId,
     userName,
     limit: 50,
+    excludeChannelIds: channelIdList(hiddenChannelIds),
   });
   const items = result?.filter((m) => !hiddenChannelIds.has(m.channelId));
 
