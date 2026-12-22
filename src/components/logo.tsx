@@ -1,86 +1,26 @@
-import Link from "next/link";
-import { cn } from "@/lib/utils";
-
-interface LogoProps {
-  size?: number;
-  showText?: boolean;
-  href?: string;
-  className?: string;
-  textClassName?: string;
-}
-
-// SVG Logo Component
+/** Two sheets, the front one with a turned corner. */
 export const LogoIcon = ({
-  size = 30,
+  size = 28,
   className,
 }: {
   size?: number;
   className?: string;
-}) => {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 100 100"
-      width={size}
-      height={size}
-      className={className}
-    >
-      <g fill="#C9781D">
-        <rect
-          x="15"
-          y="15"
-          width="55"
-          height="55"
-          rx="18"
-          ry="18"
-          opacity="0.85"
-        />
-        <rect
-          x="35"
-          y="35"
-          width="55"
-          height="55"
-          rx="18"
-          ry="18"
-          opacity="0.85"
-        />
-        <circle cx="52.5" cy="52.5" r="14" />
-      </g>
-    </svg>
-  );
-};
-
-export const Logo = ({
-  size = 30,
-  showText = true,
-  href = "/",
-  className,
-  textClassName,
-}: LogoProps) => {
-  const content = (
-    <div
-      className={cn(
-        "hover:opacity-75 transition items-center gap-x-2 flex",
-        className
-      )}
-    >
-      <LogoIcon size={size} />
-      {showText && (
-        <p
-          className={cn(
-            "text-lg text-neomorphic-text font-semibold pb-1",
-            textClassName
-          )}
-        >
-          UpFilo
-        </p>
-      )}
-    </div>
-  );
-
-  if (href) {
-    return <Link href={href}>{content}</Link>;
-  }
-
-  return content;
-};
+}) => (
+  <svg
+    aria-hidden
+    viewBox="0 0 32 32"
+    width={size}
+    height={size}
+    className={className}
+  >
+    <path
+      d="M7 3h11a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z"
+      className="fill-brand/40"
+    />
+    <path
+      d="M14 9h8.2L29 15.8V25a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4Z"
+      className="fill-brand"
+    />
+    <path d="M22.2 9v3.8a3 3 0 0 0 3 3H29L22.2 9Z" className="fill-white/75" />
+  </svg>
+);

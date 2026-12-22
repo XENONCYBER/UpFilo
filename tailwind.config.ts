@@ -1,100 +1,80 @@
 import type { Config } from "tailwindcss";
 
+const token = (name: string) => `hsl(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
   darkMode: ["class"],
-  content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
       colors: {
-        background: "hsl(var(--background) / <alpha-value>)",
-        foreground: "hsl(var(--foreground) / <alpha-value>)",
-        card: {
-          DEFAULT: "hsl(var(--card) / <alpha-value>)",
-          foreground: "hsl(var(--card-foreground) / <alpha-value>)",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover) / <alpha-value>)",
-          foreground: "hsl(var(--popover-foreground) / <alpha-value>)",
-        },
-        primary: {
-          DEFAULT: "hsl(var(--primary) / <alpha-value>)",
-          foreground: "hsl(var(--primary-foreground) / <alpha-value>)",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary) / <alpha-value>)",
-          foreground: "hsl(var(--secondary-foreground) / <alpha-value>)",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted) / <alpha-value>)",
-          foreground: "hsl(var(--muted-foreground) / <alpha-value>)",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive) / <alpha-value>)",
-          foreground: "hsl(var(--destructive-foreground) / <alpha-value>)",
-        },
-        border: "hsl(var(--border) / <alpha-value>)",
-        input: "hsl(var(--input) / <alpha-value>)",
-        ring: "hsl(var(--ring) / <alpha-value>)",
-        chart: {
-          "1": "hsl(var(--chart-1) / <alpha-value>)",
-          "2": "hsl(var(--chart-2) / <alpha-value>)",
-          "3": "hsl(var(--chart-3) / <alpha-value>)",
-          "4": "hsl(var(--chart-4) / <alpha-value>)",
-          "5": "hsl(var(--chart-5) / <alpha-value>)",
-        },
-        paper: "hsl(var(--paper) / <alpha-value>)",
-        wash: "hsl(var(--wash) / <alpha-value>)",
-        ink: "hsl(var(--ink) / <alpha-value>)",
-        fog: "hsl(var(--fog) / <alpha-value>)",
-        line: "hsl(var(--line) / <alpha-value>)",
-        accent: {
-          DEFAULT: "hsl(var(--brand) / <alpha-value>)",
-          deep: "hsl(var(--brand-deep) / <alpha-value>)",
-          bright: "hsl(var(--brand-bright) / <alpha-value>)",
-          soft: "hsl(var(--brand-soft) / <alpha-value>)",
-          ink: "hsl(var(--brand-ink) / <alpha-value>)",
-        },
-        // Alias kept so `brand-*` classes keep working.
+        // Surfaces: shell is the desk, paper is the sheet on it.
+        shell: token("shell"),
+        paper: token("paper"),
+        wash: token("wash"),
+        raised: token("raised"),
+        // Text and rules
+        ink: token("ink"),
+        fog: token("fog"),
+        line: token("line"),
+        // One accent, for actions, selection and focus
         brand: {
-          DEFAULT: "hsl(var(--brand) / <alpha-value>)",
-          deep: "hsl(var(--brand-deep) / <alpha-value>)",
-          bright: "hsl(var(--brand-bright) / <alpha-value>)",
-          soft: "hsl(var(--brand-soft) / <alpha-value>)",
-          ink: "hsl(var(--brand-ink) / <alpha-value>)",
+          DEFAULT: token("brand"),
+          hover: token("brand-hover"),
+          deep: token("brand-deep"),
+          soft: token("brand-soft"),
+          ink: token("brand-ink"),
         },
-        // Compat aliases — map old names to calm palette
-        neomorphic: {
-          bg: "hsl(var(--paper) / <alpha-value>)",
-          surface: "hsl(var(--paper) / <alpha-value>)",
-          text: "hsl(var(--ink) / <alpha-value>)",
-          "text-secondary": "hsl(var(--fog) / <alpha-value>)",
-          border: "hsl(var(--line) / <alpha-value>)",
+        danger: {
+          DEFAULT: token("danger"),
+          deep: token("danger-deep"),
+          soft: token("danger-soft"),
+          ink: token("danger-ink"),
         },
-        "electric-blue": "hsl(var(--brand) / <alpha-value>)",
-        "electric-purple": "hsl(var(--brand) / <alpha-value>)",
-        "soft-green": "hsl(var(--brand) / <alpha-value>)",
-        "warm-orange": "hsl(var(--sun) / <alpha-value>)",
-        "coral-red": "hsl(var(--danger) / <alpha-value>)",
+        online: token("online"),
+        away: token("away"),
+        // File kinds. Used only by the file glyph and its cards.
+        kind: {
+          image: token("kind-image"),
+          video: token("kind-video"),
+          audio: token("kind-audio"),
+          pdf: token("kind-pdf"),
+          text: token("kind-text"),
+          code: token("kind-code"),
+          archive: token("kind-archive"),
+          file: token("kind-file"),
+        },
       },
       fontFamily: {
-        display: ["var(--font-display)"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["ui-monospace", "SF Mono", "Cascadia Code", "Menlo", "monospace"],
+      },
+      fontSize: {
+        meta: ["0.8125rem", { lineHeight: "1.125rem" }],
+        body: ["0.9375rem", { lineHeight: "1.4375rem" }],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(26, 20, 12, 0.07)",
-        pop: "0 8px 24px rgba(26, 20, 12, 0.16)",
-        none: "none",
+        pop: "0 12px 32px -8px hsl(var(--shadow) / 0.28), 0 2px 6px hsl(var(--shadow) / 0.1)",
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        lg: "0.625rem",
+        md: "0.5rem",
+        sm: "0.375rem",
+      },
+      keyframes: {
+        "sheet-in": {
+          from: { opacity: "0", transform: "translateY(6px) scale(0.985)" },
+          to: { opacity: "1", transform: "none" },
+        },
+        "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
+      },
+      animation: {
+        "sheet-in": "sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "fade-in": "fade-in 140ms ease-out",
       },
     },
   },
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
+  plugins: [],
 };
+
 export default config;

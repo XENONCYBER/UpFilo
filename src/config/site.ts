@@ -1,4 +1,5 @@
 export const siteConfig = {
-    name: "UpFilo",
-    description: "Upload and share files for free.",
+  name: "UpFilo",
+  description:
+    "Team chat built around files. Name a workspace, share the link and start sending. No accounts.",
 };

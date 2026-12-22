@@ -2,545 +2,346 @@
 
 import { useState } from "react";
 import {
-  ChevronDown,
-  Plus,
+  ChevronRight,
+  Lock,
   MoreHorizontal,
-  Trash,
-  Edit,
-  ArrowRight,
+  Pencil,
+  Plus,
+  Trash2,
 } from "lucide-react";
-import { ChannelItem } from "./channel-item";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { useVerifyUserGroupPassword } from "@/features/channels/api/use-verify-user-group-password";
-import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+import { ChannelIcon } from "@/components/channel-view";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { NameInputDialog } from "@/components/name-input-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { useCreateChannel } from "@/features/channels/api/use-create-channels";
+import { useDeleteChannel } from "@/features/channels/api/use-delete-channel";
 import { useDeleteChannelGroup } from "@/features/channels/api/use-delete-channel-group";
+import { useUpdateChannel } from "@/features/channels/api/use-update-channel";
 import { useUpdateChannelGroup } from "@/features/channels/api/use-update-channel-group";
-import { useConvexWorkspaceId } from "@/hooks/use-convex-workspace-id";
-import { NameInputDialog } from "@/components/name-input-dialog";
+import { useVerifyUserGroupPassword } from "@/features/channels/api/use-verify-user-group-password";
+import {
+  Channel,
+  ChannelFolder,
+  isFolderLocked,
+  unlockFolder,
+} from "@/lib/channels";
+import { cn } from "@/lib/utils";
 import { Id } from "../../../convex/_generated/dataModel";
 
-interface Channel {
-  _id: Id<"channels">;
-  name: string;
-  type: "group" | "user";
-  subType: "text" | "voice" | "announcement" | "private";
-  isActive?: boolean;
-  description?: string;
+const rowActions =
+  "flex shrink-0 items-center opacity-0 focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 [@media(hover:none)]:opacity-100";
+
+function RowMenu({
+  label,
+  onRename,
+  onDelete,
+}: {
+  label: string;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="icon-btn !h-9 !w-8 hover:bg-ink/[0.07] sm:!h-7 sm:!w-7"
+        aria-label={`Options for ${label}`}
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onRename}>
+          <Pencil /> Rename
+        </DropdownMenuItem>
+        <DropdownMenuItem destructive onSelect={onDelete}>
+          <Trash2 /> Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function ChannelRow({
+  channel,
+  isActive,
+  onSelect,
+}: {
+  channel: Channel;
+  isActive: boolean;
+  onSelect: () => void;
+}) {
+  const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
+  const { mutate: updateChannel } = useUpdateChannel();
+  const { mutate: deleteChannel, isPending } = useDeleteChannel();
+
+  return (
+    <li
+      className={cn(
+        "group/row flex items-center rounded-md pr-0.5 transition-colors duration-150",
+        isActive
+          ? "bg-brand text-brand-ink [&_.icon-btn:hover]:bg-white/20 [&_.icon-btn]:text-brand-ink"
+          : "text-fog hover:bg-ink/[0.06] hover:text-ink"
+      )}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-current={isActive ? "page" : undefined}
+        className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm sm:min-h-8"
+      >
+        <ChannelIcon channel={channel} className="h-4 w-4 shrink-0 opacity-75" />
+        <span className={cn("truncate", isActive ? "font-semibold" : "font-medium")}>
+          {channel.name}
+        </span>
+      </button>
+      <span className={rowActions}>
+        <RowMenu
+          label={channel.name}
+          onRename={() => setDialog("rename")}
+          onDelete={() => setDialog("delete")}
+        />
+      </span>
+
+      <NameInputDialog
+        open={dialog === "rename"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title="Rename channel"
+        label="Channel name"
+        submitLabel="Rename"
+        defaultValue={channel.name}
+        onSubmit={async (name) => {
+          await updateChannel({ id: channel._id, name }, { throwError: true });
+          setDialog(null);
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "delete"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={`Delete ${channel.name}?`}
+        description="Every message and file in this channel will be removed for everyone. This can't be undone."
+        typeToConfirm={channel.name}
+        confirmLabel="Delete channel"
+        isPending={isPending}
+        onConfirm={() =>
+          deleteChannel(
+            { id: channel._id },
+            {
+              onSuccess: () => {
+                setDialog(null);
+                toast.success(`Deleted ${channel.name}`);
+              },
+              onError: () =>
+                toast.error("The channel was not deleted. Try again."),
+            }
+          )
+        }
+      />
+    </li>
+  );
 }
 
 interface ChannelGroupProps {
-  id: Id<"channelGroups">;
-  name: string;
-  channels: Channel[];
-  type: "group" | "user";
-  isExpanded?: boolean;
-  onChannelSelect?: (channel: Channel) => void;
+  folder: ChannelFolder;
+  workspaceId: Id<"workspaces">;
+  selectedChannelId?: string;
+  /** Opens every folder that still has matches while the list is filtered. */
+  forceOpen?: boolean;
+  onSelect: (channel: Channel) => void;
 }
 
-export const ChannelGroup = ({
-  id,
-  name,
-  channels,
-  type,
-  onChannelSelect,
-}: ChannelGroupProps) => {
-  // User channel groups are collapsed by default, group channels are expanded
-  const [isExpanded, setIsExpanded] = useState(type === "group");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
-  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
-  const [isFinalConfirmOpen, setIsFinalConfirmOpen] = useState(false);
-  const [deleteConfirmationName, setDeleteConfirmationName] = useState("");
-  const [showPasswordDialog, setShowPasswordDialog] = useState(false);
-  const [passwordInput, setPasswordInput] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-  const [pendingChannel, setPendingChannel] = useState<Channel | null>(null);
-  const verifyPassword = useVerifyUserGroupPassword();
-  const workspaceId = useConvexWorkspaceId();
-  const { mutate: deleteGroup, isPending: isDeleting } =
-    useDeleteChannelGroup();
+export function ChannelGroup({
+  folder,
+  workspaceId,
+  selectedChannelId,
+  forceOpen = false,
+  onSelect,
+}: ChannelGroupProps) {
+  const isPrivate = folder.type === "user";
+  const [isExpanded, setIsExpanded] = useState(!isPrivate);
+  const [dialog, setDialog] = useState<"add" | "rename" | "delete" | null>(
+    null
+  );
+  // Set while the password is asked: what to do once it is right.
+  const [afterUnlock, setAfterUnlock] = useState<(() => void) | null>(null);
+
   const { mutate: createChannel } = useCreateChannel();
   const { mutate: updateGroup } = useUpdateChannelGroup();
+  const { mutate: deleteGroup, isPending } = useDeleteChannelGroup();
+  const verifyPassword = useVerifyUserGroupPassword();
 
-  const onAddChannel = (channelName: string) => {
-    console.log("Creating channel:", {
-      name: channelName,
-      workspaceId: workspaceId,
-      groupId: id,
-      type: type,
-      subType: "text",
-    });
-
-    if (!workspaceId) {
-      console.error("No workspace ID found");
-      return;
-    }
-
-    createChannel(
-      {
-        name: channelName,
-        workspaceId: workspaceId as Id<"workspaces">,
-        groupId: id,
-        type: type, // Use the group's type (group or user)
-        subType: "text", // Default to text subtype
-      },
-      {
-        onSuccess: (data) => {
-          console.log("Channel created successfully:", data);
-          setIsModalOpen(false);
-        },
-        onError: (error) => {
-          console.error("Failed to create channel:", error);
-        },
-      }
-    );
+  const withAccess = (action: () => void) => {
+    if (isFolderLocked(folder)) setAfterUnlock(() => action);
+    else action();
   };
 
-  const onRenameGroup = (newName: string) => {
-    updateGroup({
-      groupId: id,
-      name: newName.trim(),
-    });
-    setIsRenameModalOpen(false);
-  };
-
-  const onDelete = () => {
-    deleteGroup(
-      { groupId: id },
-      {
-        onSuccess: () => {
-          setIsFinalConfirmOpen(false);
-          setIsDeleteConfirmOpen(false);
-          setDeleteConfirmationName("");
-        },
-      }
-    );
-  };
-
-  const confirmDelete = () => {
-    setIsDeleteConfirmOpen(true);
-  };
-
-  const handleProceedToFinalConfirm = () => {
-    setIsDeleteConfirmOpen(false);
-    setIsFinalConfirmOpen(true);
-  };
-
-  const handleCancelFinalConfirm = () => {
-    setIsFinalConfirmOpen(false);
-    setIsDeleteConfirmOpen(true);
-  };
-
-  // Helper: session key for this group
-  const sessionKey = `userGroupPassword:${id}`;
-
-  // Check if device is mobile/touch
-  const isMobileDevice = () => {
-    if (typeof window === "undefined") return false;
-    return (
-      window.innerWidth < 768 ||
-      "ontouchstart" in window ||
-      navigator.maxTouchPoints > 0
-    );
-  };
-
-  // Handler for mobile password entry using native prompt
-  const handleMobilePasswordEntry = async (channel: Channel) => {
-    const password = window.prompt(
-      "This channel group is protected. Please enter the password:"
-    );
-    if (password === null) return; // User cancelled
-
-    try {
-      const isPasswordCorrect = await verifyPassword(id, password);
-      if (isPasswordCorrect) {
-        sessionStorage.setItem(sessionKey, "verified");
-        onChannelSelect?.(channel);
-      } else {
-        alert("Incorrect password. Please try again.");
-      }
-    } catch (err: any) {
-      alert("An error occurred. Please try again.");
-    }
-  };
-
-  // Handler for channel click
-  const handleChannelClick = async (channel: Channel) => {
-    // Don't handle click if dialog is already open
-    if (showPasswordDialog) return;
-
-    if (type === "user") {
-      // Check if password already verified in this session
-      if (sessionStorage.getItem(sessionKey) === "verified") {
-        onChannelSelect?.(channel);
-        return;
-      }
-
-      // Use native prompt on mobile devices for better touch support
-      if (isMobileDevice()) {
-        handleMobilePasswordEntry(channel);
-        return;
-      }
-
-      // Use custom dialog on desktop
-      setPendingChannel(channel);
-      setShowPasswordDialog(true);
-    } else {
-      onChannelSelect?.(channel);
-    }
-  };
-
-  // Handler for password submit
-  const handlePasswordSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!pendingChannel) return;
-    setPasswordError("");
-    try {
-      const isPasswordCorrect = await verifyPassword(id, passwordInput);
-      if (isPasswordCorrect) {
-        sessionStorage.setItem(sessionKey, "verified");
-        setShowPasswordDialog(false);
-        setPasswordInput("");
-        setPasswordError("");
-        onChannelSelect?.(pendingChannel);
-        setPendingChannel(null);
-      } else {
-        setPasswordError("Incorrect password. Please try again.");
-      }
-    } catch (err: any) {
-      setPasswordError("An error occurred. Please try again.");
-    }
-  };
+  const isOpen = isExpanded || forceOpen;
+  const count = folder.channels.length;
 
   return (
-    <div className="space-y-0.5 mb-1">
-      <div className="group flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-neomorphic-surface/40 transition-colors min-h-[32px] cursor-pointer">
+    <div>
+      <div className="group/row flex items-center rounded-md pr-0.5 text-fog hover:text-ink">
         <button
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="flex items-center gap-x-2 text-[13px] font-medium text-fog flex-1 min-w-0 text-left hover:text-ink transition-colors duration-200"
+          type="button"
+          onClick={() =>
+            isOpen
+              ? setIsExpanded(false)
+              : withAccess(() => setIsExpanded(true))
+          }
+          aria-expanded={isOpen}
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-left text-meta font-semibold sm:min-h-8"
         >
-          <ChevronDown
+          <ChevronRight
             className={cn(
-              "size-3 transition-transform duration-300 ease-in-out flex-shrink-0 text-neomorphic-text-secondary/70",
-              !isExpanded && "-rotate-90"
+              "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
+              isOpen && "rotate-90"
             )}
           />
-          <span className="select-none font-bold overflow-hidden text-ellipsis whitespace-nowrap opacity-90 group-hover:opacity-100 transition-opacity">
-            {name}
-          </span>
+          <span className="truncate">{folder.name}</span>
+          {isPrivate && <Lock className="h-3 w-3 shrink-0" />}
         </button>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-all duration-200 flex-shrink-0 transform translate-x-2 group-hover:translate-x-0">
+        <span className={rowActions}>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsModalOpen(true);
-            }}
-            className="p-1.5 rounded-md hover:bg-neomorphic-surface/80 transition-all duration-200 text-neomorphic-text-secondary hover:text-brand-deep hover:scale-110 focus:outline-none focus:opacity-100"
-            title="Create Channel"
+            type="button"
+            onClick={() => withAccess(() => setDialog("add"))}
+            className="icon-btn !h-9 !w-8 hover:bg-ink/[0.07] sm:!h-7 sm:!w-7"
+            aria-label={`Add a channel to ${folder.name}`}
+            title="Add a channel"
           >
-            <Plus className="size-3.5" />
+            <Plus className="h-4 w-4" />
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                onClick={(e) => e.stopPropagation()}
-                className="p-1.5 rounded-md hover:bg-neomorphic-surface/80 transition-all duration-200 text-neomorphic-text-secondary hover:text-neomorphic-text hover:scale-110 focus:outline-none focus:opacity-100"
-              >
-                <MoreHorizontal className="size-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="border border-neomorphic-border/50 shadow-2xl min-w-[160px] z-[9999] bg-neomorphic-bg backdrop-blur-xl rounded-lg p-1"
-              sideOffset={8}
-            >
-              <DropdownMenuItem
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsRenameModalOpen(true);
-                }}
-                className="flex items-center gap-3 px-3 py-2.5 text-sm text-neomorphic-text hover:bg-neomorphic-surface/60 focus:bg-neomorphic-surface/60 cursor-pointer rounded-lg transition-colors whitespace-nowrap"
-              >
-                <Edit className="h-4 w-4 flex-shrink-0 text-brand-deep" />
-                <span className="font-medium">Rename Group</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={(e) => {
-                  e.stopPropagation();
-                  confirmDelete();
-                }}
-                className="flex items-center gap-3 px-3 py-2.5 text-sm text-destructive hover:bg-destructive/10 focus:bg-destructive/10 cursor-pointer rounded-lg transition-colors whitespace-nowrap"
-              >
-                <Trash className="h-4 w-4 flex-shrink-0" />
-                <span className="font-medium">Delete Group</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+          <RowMenu
+            label={folder.name}
+            onRename={() => withAccess(() => setDialog("rename"))}
+            onDelete={() => withAccess(() => setDialog("delete"))}
+          />
+        </span>
       </div>
-      {isExpanded && (
-        <div className="pl-4 space-y-0.5">
-          {channels?.map((channel) => (
-            <ChannelItem
+
+      {isOpen && (
+        <ul className="mb-1 space-y-px">
+          {folder.channels.map((channel) => (
+            <ChannelRow
               key={channel._id}
-              channel={{
-                id: channel._id,
-                name: channel.name,
-                type: channel.subType,
-                isActive: channel.isActive,
-                description: channel.description,
-              }}
-              onClick={() => handleChannelClick(channel)}
+              channel={channel}
+              isActive={channel._id === selectedChannelId}
+              onSelect={() => withAccess(() => onSelect(channel))}
             />
           ))}
-        </div>
+          {count === 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => withAccess(() => setDialog("add"))}
+                className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-fog hover:bg-ink/[0.06] hover:text-ink sm:min-h-8"
+              >
+                <Plus className="h-4 w-4" /> Add the first channel
+              </button>
+            </li>
+          )}
+        </ul>
       )}
 
       <NameInputDialog
-        isOpen={isModalOpen}
-        onNameSubmit={onAddChannel}
-        onClose={() => setIsModalOpen(false)}
-        title="Create a new channel"
-        placeholder="Enter channel name"
-        buttonText="Create Channel"
-        description="Enter a name for your new channel"
+        open={afterUnlock !== null}
+        onOpenChange={(open) => !open && setAfterUnlock(null)}
+        title={`Open ${folder.name}`}
+        description="This folder is private. Ask whoever made it for the password."
+        label="Password"
+        type="password"
+        maxLength={200}
+        submitLabel="Open folder"
+        onSubmit={async (password) => {
+          let correct = false;
+          try {
+            correct = await verifyPassword(folder._id, password);
+          } catch {
+            throw new Error("Could not check the password. Try again.");
+          }
+          if (!correct) throw new Error("That password is not right.");
+          unlockFolder(folder._id);
+          setIsExpanded(true);
+          const next = afterUnlock;
+          setAfterUnlock(null);
+          next?.();
+        }}
       />
-
       <NameInputDialog
-        isOpen={isRenameModalOpen}
-        onNameSubmit={onRenameGroup}
-        onClose={() => setIsRenameModalOpen(false)}
-        title="Rename group"
-        placeholder="Enter new group name"
-        defaultValue={name}
-        buttonText="Rename Group"
-        description="Enter a new name for this channel group"
+        open={dialog === "add"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={`New channel in ${folder.name}`}
+        label="Channel name"
+        placeholder="e.g. design-reviews"
+        submitLabel="Create channel"
+        onSubmit={async (name) => {
+          const id = await createChannel(
+            {
+              name,
+              workspaceId,
+              groupId: folder._id,
+              type: folder.type,
+              subType: "text",
+            },
+            { throwError: true }
+          );
+          setDialog(null);
+          setIsExpanded(true);
+          if (id) {
+            onSelect({
+              _id: id as Id<"channels">,
+              name,
+              type: folder.type,
+              subType: "text",
+            });
+          }
+        }}
       />
-
-      {/* Password Dialog for user-type groups */}
-      <Dialog
-        open={showPasswordDialog}
-        onOpenChange={(open) => {
-          // On mobile, NEVER allow automatic closing - only explicit button clicks
-          const isMobile =
-            typeof window !== "undefined" && window.innerWidth < 768;
-          if (!open && isMobile) {
-            // Block all automatic closes on mobile
-            return;
-          }
-          if (!open) {
-            // Reset state when closing (desktop only gets here)
-            setPasswordInput("");
-            setPasswordError("");
-            setPendingChannel(null);
-          }
-          setShowPasswordDialog(open);
+      <NameInputDialog
+        open={dialog === "rename"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title="Rename folder"
+        label="Folder name"
+        submitLabel="Rename"
+        defaultValue={folder.name}
+        onSubmit={async (name) => {
+          await updateGroup(
+            { groupId: folder._id, name },
+            { throwError: true }
+          );
+          setDialog(null);
         }}
-      >
-        <DialogContent
-          onClose={() => {
-            setShowPasswordDialog(false);
-            setPasswordInput("");
-            setPasswordError("");
-            setPendingChannel(null);
-          }}
-        >
-          <form onSubmit={handlePasswordSubmit}>
-            <DialogHeader>
-              <DialogTitle>Enter Group Password</DialogTitle>
-              <DialogDescription>
-                This channel group is protected. Please enter the password to
-                continue.
-              </DialogDescription>
-            </DialogHeader>
-            <Input
-              type="password"
-              placeholder="Password"
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-              className="mt-4"
-            />
-            {passwordError && (
-              <div className="text-destructive text-sm mt-2">{passwordError}</div>
-            )}
-            <DialogFooter className="mt-4">
-              <Button type="submit" variant="default">
-                Submit
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setShowPasswordDialog(false);
-                  setPasswordInput("");
-                  setPasswordError("");
-                  setPendingChannel(null);
-                }}
-              >
-                Cancel
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirmation Dialog - Step 1: Type Name */}
-      <AlertDialog
-        open={isDeleteConfirmOpen}
-        onOpenChange={(open) => {
-          setIsDeleteConfirmOpen(open);
-          if (!open) {
-            setDeleteConfirmationName("");
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-[10px] bg-destructive/10 flex items-center justify-center">
-                <Trash className="w-5 h-5 text-destructive" />
-              </div>
-              Delete group
-            </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div>
-                <p>
-                  Delete{" "}
-                  <span className="font-semibold text-ink">
-                    "{name}"
-                  </span>
-                  ? This cannot be undone.
-                </p>
-                {channels && channels.length > 0 && (
-                  <p className="mt-2 text-fog">
-                    The {channels.length} channel
-                    {channels.length !== 1 ? "s" : ""} inside stay, ungrouped.
-                  </p>
-                )}
-                <p className="mt-2 font-medium text-destructive">
-                  This permanently removes the group and its settings.
-                </p>
-
-                {/* Confirmation Input */}
-                <div className="mt-6 space-y-2">
-                  <label className="text-sm font-medium text-ink">
-                    Type{" "}
-                    <span className="font-semibold text-destructive">
-                      "{name}"
-                    </span>{" "}
-                    to confirm
-                  </label>
-                  <Input
-                    value={deleteConfirmationName}
-                    onChange={(e) => setDeleteConfirmationName(e.target.value)}
-                    placeholder="Group name"
-                    className="h-10"
-                  />
-                </div>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                setDeleteConfirmationName("");
-              }}
-            >
-              Keep it
-            </AlertDialogCancel>
-            <Button
-              onClick={handleProceedToFinalConfirm}
-              disabled={deleteConfirmationName !== name}
-              variant="destructive"
-            >
-              <div className="flex items-center gap-2">
-                <ArrowRight className="w-4 h-4" />
-                Continue
-              </div>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Delete Group Final Confirmation Dialog - Step 2 */}
-      <AlertDialog
-        open={isFinalConfirmOpen}
-        onOpenChange={(open) => {
-          if (!open && !isDeleting) {
-            setIsFinalConfirmOpen(false);
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-[10px] bg-destructive/10 flex items-center justify-center">
-                <Trash className="w-5 h-5 text-destructive" />
-              </div>
-              Last check
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              You are about to{" "}
-              <span className="font-semibold text-destructive">
-                permanently delete
-              </span>{" "}
-              the group{" "}
-              <span className="font-semibold text-ink">
-                "{name}"
-              </span>
-              .
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={isDeleting}
-              onClick={handleCancelFinalConfirm}
-            >
-              Go back
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={onDelete}
-              disabled={isDeleting}
-              className="rounded-[10px] bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-            >
-              {isDeleting ? (
-                "Deleting"
-              ) : (
-                <div className="flex items-center gap-2">
-                  <Trash className="w-4 h-4" />
-                  Yes, delete it
-                </div>
-              )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      />
+      <ConfirmDialog
+        open={dialog === "delete"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={`Delete ${folder.name}?`}
+        description={
+          count > 0
+            ? `This also deletes the ${count === 1 ? "channel" : `${count} channels`} inside, with every message and file. This can't be undone.`
+            : "The folder is empty. This can't be undone."
+        }
+        typeToConfirm={folder.name}
+        confirmLabel="Delete folder"
+        isPending={isPending}
+        onConfirm={() =>
+          deleteGroup(
+            { groupId: folder._id },
+            {
+              onSuccess: () => {
+                setDialog(null);
+                toast.success(`Deleted ${folder.name}`);
+              },
+              onError: () =>
+                toast.error("The folder was not deleted. Try again."),
+            }
+          )
+        }
+      />
     </div>
   );
-};
+}

@@ -1,317 +1,227 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { Search, X, MessageSquare, File, Users, Hash } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
+
+import { FileGlyph } from "./files/file-glyph";
+import type { ViewableFile } from "./files/file-viewer";
+import { excerptAround, Highlight } from "./highlight";
+import { UserAvatar } from "./user-avatar";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
-  useSearchWorkspaceMessages,
   useSearchWorkspaceFiles,
+  useSearchWorkspaceMessages,
 } from "@/features/messages/api/use-search-messages";
-import { useConvexWorkspaceId } from "@/hooks/use-convex-workspace-id";
-import { getUserColor, getUserInitials } from "@/lib/user-colors";
+import { formatRelativeDate } from "@/lib/format";
+import { formatFileSize } from "@/lib/upload";
+import { cn } from "@/lib/utils";
+import { Id } from "../../convex/_generated/dataModel";
 
 interface SearchModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onMessageSelect?: (messageId: string, channelId: string) => void;
-  onFileSelect?: (fileUrl: string) => void;
-  className?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  workspaceId: Id<"workspaces">;
+  hiddenChannelIds: Set<string>;
+  onMessageSelect: (messageId: string, channelId: string) => void;
+  onFileSelect: (file: ViewableFile) => void;
 }
 
 export function SearchModal({
-  isOpen,
-  onClose,
+  open,
+  onOpenChange,
+  workspaceId,
+  hiddenChannelIds,
   onMessageSelect,
   onFileSelect,
-  className,
 }: SearchModalProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"messages" | "files">("messages");
-  const workspaceId = useConvexWorkspaceId();
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<"messages" | "files">("messages");
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const searchQuery = useDeferredValue(query.trim());
 
-  // Search hooks
-  const { data: messages, isLoading: messagesLoading } =
-    useSearchWorkspaceMessages({
-      workspaceId,
-      searchQuery,
-      limit: 50,
-    });
-
-  const { data: files, isLoading: filesLoading } = useSearchWorkspaceFiles({
+  const messageSearch = useSearchWorkspaceMessages({
+    workspaceId,
+    searchQuery,
+    limit: 50,
+  });
+  const fileSearch = useSearchWorkspaceFiles({
     workspaceId,
     searchQuery,
     fileType: "all",
     limit: 50,
   });
 
-  // Clear search when modal closes
+  const isVisible = (item: { channelId: string }) =>
+    !hiddenChannelIds.has(item.channelId);
+  const messages = messageSearch.data.filter(isVisible);
+  const files = fileSearch.data.filter(isVisible);
+  const isLoading =
+    tab === "messages" ? messageSearch.isLoading : fileSearch.isLoading;
+  const isEmpty = (tab === "messages" ? messages : files).length === 0;
+
   useEffect(() => {
-    if (!isOpen) {
-      setSearchQuery("");
-    }
-  }, [isOpen]);
+    if (!open) setQuery("");
+  }, [open]);
 
-  // Format date for display
-  const formatDate = (timestamp: number) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffInMs = now.getTime() - date.getTime();
-    const diffInDays = diffInMs / (1000 * 60 * 60 * 24);
-
-    if (diffInDays < 1) {
-      return date.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } else if (diffInDays < 7) {
-      return `${Math.floor(diffInDays)}d ago`;
-    } else {
-      return date.toLocaleDateString();
-    }
-  };
-
-  // Highlight search terms in text
-  const highlightText = (text: string, query: string) => {
-    if (!query.trim()) return text;
-
-    const regex = new RegExp(
-      `(${query.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")})`,
-      "gi"
+  // Arrow keys walk from the field through the results and back.
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const rows = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-result]") ?? []
     );
-    const parts = text.split(regex);
-
-    return parts.map((part, index) =>
-      regex.test(part) ? (
-        <mark
-          key={index}
-          className="rounded bg-brand-soft px-1 font-medium text-ink"
-        >
-          {part}
-        </mark>
-      ) : (
-        part
-      )
-    );
+    if (rows.length === 0) return;
+    event.preventDefault();
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === "ArrowDown" ? at + 1 : at - 1;
+    if (next < 0) inputRef.current?.focus();
+    else rows[Math.min(next, rows.length - 1)].focus();
   };
 
-  // Get file icon based on type
-  const getFileIcon = (type: string) => {
-    if (type.startsWith("image/")) {
-      return (
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-ink">
-          IMG
-        </div>
-      );
-    } else if (type.startsWith("video/")) {
-      return (
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-ink">
-          VID
-        </div>
-      );
-    } else if (type.startsWith("audio/")) {
-      return (
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[11px] font-bold text-ink">
-          AUD
-        </div>
-      );
-    } else {
-      return <File className="h-8 w-8 text-fog" />;
-    }
-  };
+  const tabs = [
+    { id: "messages", label: "Messages", count: messages.length },
+    { id: "files", label: "Files", count: files.length },
+  ] as const;
 
-  if (!isOpen) return null;
-
-  console.log("SearchModal rendering, isOpen:", isOpen);
+  const rowClass =
+    "flex w-full items-start gap-3 rounded-lg p-2.5 text-left outline-none hover:bg-wash focus-visible:bg-wash focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/45 px-3 pb-4 pt-[max(4.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-20">
-      <div
-        className={cn(
-          "flex max-h-[calc(100dvh-5.5rem-env(safe-area-inset-top))] w-full max-w-2xl flex-col overflow-hidden rounded-[14px] border border-line bg-paper shadow-pop sm:max-h-[min(85vh,42rem)]",
-          className
-        )}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        onKeyDown={handleKeyDown}
+        className="top-[max(1rem,10dvh)] flex h-[min(34rem,80dvh)] max-w-xl translate-y-0 flex-col overflow-hidden !p-0"
       >
-        {/* Header */}
-        <div className="border-b border-line p-4">
-          <div className="flex items-center gap-3 rounded-[10px] border border-line bg-wash px-3 py-2 focus-within:border-brand">
-            <Search className="h-5 w-5 flex-shrink-0 text-fog" />
-            <input
-              placeholder="Search messages and files..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              autoFocus
-              className="flex-1 bg-transparent text-neomorphic-text placeholder:text-neomorphic-text-secondary focus:outline-none focus:ring-0 border-none h-auto p-0 text-base"
-            />
+        <DialogTitle className="sr-only">Search this workspace</DialogTitle>
+        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line pl-4 pr-14">
+          <Search className="h-4 w-4 shrink-0 text-fog" />
+          <input
+            ref={inputRef}
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search messages and files"
+            aria-label="Search messages and files"
+            className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-fog"
+          />
+        </div>
+
+        <div role="tablist" className="flex shrink-0 gap-1 px-2.5 pt-2.5">
+          {tabs.map(({ id, label, count }) => (
             <button
-              onClick={onClose}
-              className="p-1 hover:bg-neomorphic-surface rounded-lg transition-colors flex-shrink-0"
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                "h-9 rounded-md px-3 text-sm font-semibold sm:h-8",
+                tab === id
+                  ? "bg-brand-soft text-brand-deep"
+                  : "text-fog hover:bg-wash hover:text-ink"
+              )}
             >
-              <X className="h-5 w-5 text-neomorphic-text" />
+              {label}
+              {searchQuery && (
+                <span className="ml-1.5 font-medium">{count}</span>
+              )}
             </button>
-          </div>
+          ))}
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 border-b border-line px-3 pt-2">
-          <button
-            onClick={() => setActiveTab("messages")}
-            className={cn(
-              "flex items-center justify-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium",
-              activeTab === "messages"
-                ? "border-brand bg-brand-soft text-ink"
-                : "border-transparent text-fog hover:bg-wash hover:text-ink"
-            )}
-          >
-            <MessageSquare className="h-4 w-4" />
-            Messages ({messages.length})
-          </button>
-          <button
-            onClick={() => setActiveTab("files")}
-            className={cn(
-              "flex items-center justify-center gap-2 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium",
-              activeTab === "files"
-                ? "border-brand bg-brand-soft text-ink"
-                : "border-transparent text-fog hover:bg-wash hover:text-ink"
-            )}
-          >
-            <File className="h-4 w-4" />
-            Files ({files.length})
-          </button>
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
+          {!searchQuery ? (
+            <p className="px-2.5 py-3 text-sm text-fog">
+              Look for a word, a person or a file name across every channel.
+            </p>
+          ) : isLoading ? (
+            <div className="space-y-5 p-2.5">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex gap-3">
+                  <div className="skeleton h-8 w-8" />
+                  <div className="flex-1 space-y-2">
+                    <div className="skeleton h-3.5 w-32" />
+                    <div className="skeleton h-3.5 w-3/4" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : isEmpty ? (
+            <p className="px-2.5 py-3 text-sm text-fog">
+              No {tab} match “{searchQuery}”.
+              {tab === "messages" && files.length > 0 && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={() => setTab("files")}
+                    className="font-semibold text-brand-deep hover:underline"
+                  >
+                    See {files.length} matching{" "}
+                    {files.length === 1 ? "file" : "files"}
+                  </button>
+                </>
+              )}
+            </p>
+          ) : tab === "messages" ? (
+            messages.map((message: any) => (
+              <button
+                key={message._id}
+                type="button"
+                data-result
+                onClick={() => onMessageSelect(message._id, message.channelId)}
+                className={rowClass}
+              >
+                <UserAvatar name={message.userName} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2 text-meta">
+                    <span className="truncate font-bold">
+                      <Highlight text={message.userName} query={searchQuery} />
+                    </span>
+                    <span className="truncate text-fog">
+                      {message.channelName}
+                    </span>
+                    <span className="ml-auto shrink-0 text-xs text-fog">
+                      {formatRelativeDate(message.createdAt)}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 line-clamp-2 text-sm [overflow-wrap:anywhere]">
+                    <Highlight
+                      text={excerptAround(message.content, searchQuery)}
+                      query={searchQuery}
+                    />
+                  </span>
+                </span>
+              </button>
+            ))
+          ) : (
+            files.map((file: any) => (
+              <button
+                key={file.id}
+                type="button"
+                data-result
+                onClick={() => onFileSelect(file)}
+                className={cn(rowClass, "items-center")}
+              >
+                <FileGlyph name={file.name} type={file.type} size={36} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">
+                    <Highlight text={file.name} query={searchQuery} />
+                  </span>
+                  <span className="block truncate text-meta text-fog">
+                    {formatFileSize(file.size || 0)}, {file.uploadedBy} in{" "}
+                    {file.channelName}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs text-fog">
+                  {formatRelativeDate(file.uploadedAt)}
+                </span>
+              </button>
+            ))
+          )}
         </div>
-
-        {/* Content */}
-        <div className="min-h-0 flex-1">
-          <ScrollArea className="h-full">
-            {activeTab === "messages" ? (
-              <div className="p-2">
-                {messagesLoading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="text-neomorphic-text-secondary">
-                      Searching messages...
-                    </div>
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <MessageSquare className="h-12 w-12 text-neomorphic-text stroke-current mb-3" />
-                    <p className="text-neomorphic-text-secondary">
-                      {searchQuery.trim()
-                        ? "No messages found"
-                        : "Start typing to search messages"}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    {messages.map((message: any) => (
-                      <div
-                        key={message._id}
-                        onClick={() =>
-                          onMessageSelect?.(message._id, message.channelId)
-                        }
-                        className="p-3 hover:bg-wash rounded-lg cursor-pointer transition-colors group"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div
-                            className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                            style={{
-                              backgroundColor: getUserColor(message.userName),
-                            }}
-                          >
-                            <span className="text-xs font-bold text-white">
-                              {getUserInitials(message.userName)}
-                            </span>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="font-medium text-neomorphic-text">
-                                {message.userName}
-                              </span>
-                              <div className="flex items-center gap-1 text-neomorphic-text-secondary text-xs">
-                                {message.channelType === "user" ? (
-                                  <Users className="h-3 w-3" />
-                                ) : (
-                                  <Hash className="h-3 w-3" />
-                                )}
-                                <span>#{message.channelName}</span>
-                              </div>
-                              <span className="text-neomorphic-text-secondary text-xs">
-                                {formatDate(message.createdAt)}
-                              </span>
-                            </div>
-                            <p className="text-neomorphic-text text-sm leading-relaxed">
-                              {highlightText(message.content, searchQuery)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="p-2">
-                {filesLoading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="text-neomorphic-text-secondary">
-                      Searching files...
-                    </div>
-                  </div>
-                ) : files.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <File className="h-12 w-12 text-neomorphic-text stroke-current mb-3" />
-                    <p className="text-neomorphic-text-secondary">
-                      {searchQuery.trim()
-                        ? "No files found"
-                        : "Start typing to search files"}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    {files.map((file: any) => (
-                      <div
-                        key={file.id}
-                        onClick={() => onFileSelect?.(file.url)}
-                        className="p-3 hover:bg-wash rounded-lg cursor-pointer transition-colors group"
-                      >
-                        <div className="flex items-center gap-3">
-                          {getFileIcon(file.type)}
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-neomorphic-text truncate">
-                              {highlightText(file.name, searchQuery)}
-                            </p>
-                            <div className="flex items-center gap-2 text-neomorphic-text-secondary text-xs mt-1">
-                              <span>by {file.uploadedBy}</span>
-                              <span>•</span>
-                              <div className="flex items-center gap-1">
-                                {file.channelType === "user" ? (
-                                  <Users className="h-3 w-3" />
-                                ) : (
-                                  <Hash className="h-3 w-3" />
-                                )}
-                                <span>#{file.channelName}</span>
-                              </div>
-                              <span>•</span>
-                              <span>{formatDate(file.uploadedAt)}</span>
-                              {file.size && (
-                                <>
-                                  <span>•</span>
-                                  <span>
-                                    {(file.size / 1024 / 1024).toFixed(2)} MB
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </ScrollArea>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

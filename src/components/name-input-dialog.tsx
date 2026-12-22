@@ -1,104 +1,126 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { LogoIcon } from "./logo";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { errorMessage } from "@/lib/format";
 
 interface NameInputDialogProps {
-  isOpen: boolean;
-  onClose?: () => void;
-  onNameSubmit: (name: string) => void;
-  title?: string;
+  open: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Keep the dialog open by throwing. The message is shown under the field. */
+  onSubmit: (value: string) => void | Promise<void>;
+  title: string;
   description?: string;
+  label: string;
+  submitLabel: string;
   placeholder?: string;
-  buttonText?: string;
-  workspaceName?: string;
   defaultValue?: string;
+  type?: "text" | "password";
+  maxLength?: number;
+  /** False for a gate the person has to pass. */
+  dismissible?: boolean;
 }
 
+/** One question, one field, one button. */
 export function NameInputDialog({
-  isOpen,
-  onClose,
-  onNameSubmit,
-  title = "Choose a display name",
+  open,
+  onOpenChange,
+  onSubmit,
+  title,
   description,
-  placeholder = "Your name",
-  buttonText,
-  workspaceName,
+  label,
+  submitLabel,
+  placeholder,
   defaultValue = "",
+  type = "text",
+  maxLength = 50,
+  dismissible = true,
 }: NameInputDialogProps) {
-  const [name, setName] = useState(defaultValue);
-  const [isLoading, setIsLoading] = useState(false);
+  const [value, setValue] = useState(defaultValue);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
-    if (isOpen) setName(defaultValue);
-  }, [isOpen, defaultValue]);
+    if (!open) return;
+    setValue(defaultValue);
+    setError(null);
+  }, [open, defaultValue]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setIsLoading(true);
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    // Dialogs are portalled, but React still bubbles submit to parent forms.
+    event.stopPropagation();
+    const next = type === "password" ? value : value.trim();
+    if (!next || isPending) return;
+    setIsPending(true);
+    setError(null);
     try {
-      await onNameSubmit(name.trim());
+      await onSubmit(next);
+    } catch (e) {
+      setError(errorMessage(e, "That did not work. Try again."));
     } finally {
-      setIsLoading(false);
+      setIsPending(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={(next) => onOpenChange?.(next)}>
       <DialogContent
-        className="mx-auto max-w-[400px] p-6"
-        dismissible={false}
+        dismissible={dismissible}
+        {...(description ? {} : { "aria-describedby": undefined })}
       >
-        <div className="flex items-center gap-3">
-          <LogoIcon size={30} />
-          <div>
-            <DialogTitle>
-              {workspaceName ? `Join ${workspaceName}` : title}
-            </DialogTitle>
-            <DialogDescription>
-              {description ||
-                (workspaceName
-                  ? "Pick the name your team will see next to your messages."
-                  : "Pick the name your team will see next to your messages.")}
-            </DialogDescription>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="name-input">Display name</Label>
+        <form onSubmit={handleSubmit}>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+          <div className="mt-5 space-y-2">
+            <Label htmlFor="name-input">{label}</Label>
             <Input
               id="name-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Mara"
-              className="h-11"
-              disabled={isLoading}
+              type={type}
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError(null);
+              }}
+              placeholder={placeholder}
+              maxLength={maxLength}
+              autoComplete="off"
+              autoFocus
+              aria-invalid={error !== null}
+              aria-describedby={error ? "name-input-error" : undefined}
             />
-            <p className="text-[13px] text-fog">
-              You can change this later by leaving the workspace.
-            </p>
+            {error && (
+              <p id="name-input-error" className="text-meta text-danger-deep">
+                {error}
+              </p>
+            )}
           </div>
-
-          <DialogFooter className="mt-6">
+          <DialogFooter>
+            {dismissible && (
+              <Button
+                variant="outline"
+                onClick={() => onOpenChange?.(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+            )}
             <Button
               type="submit"
-              disabled={isLoading || !name.trim()}
-              className="h-11 w-full"
+              disabled={isPending || !value.trim()}
+              className={dismissible ? undefined : "w-full"}
             >
-              {isLoading ? "Joining" : buttonText || "Continue"}
+              {submitLabel}
             </Button>
           </DialogFooter>
         </form>

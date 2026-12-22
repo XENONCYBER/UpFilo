@@ -1,361 +1,157 @@
-import Quill from 'quill';
+import type Quill from "quill";
 
-interface ActiveUser {
-  userName: string;
-  lastActivity: number;
-  messageCount: number;
-  isActive?: boolean;
+import { getUserColor, getUserInitials } from "@/lib/user-colors";
+
+const MAX_SUGGESTIONS = 8;
+
+/** Finds `@Name` for each known name. Longest names win ("Ana Ruiz" over "Ana"). */
+export function findMentions(text: string, names: string[]) {
+  const sorted = [...new Set(names)]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  const lower = text.toLowerCase();
+  const found: { index: number; length: number; name: string }[] = [];
+
+  for (let at = lower.indexOf("@"); at !== -1; at = lower.indexOf("@", at + 1)) {
+    // "me@site.com" is an address, not a mention.
+    if (at > 0 && /[\p{L}\p{N}_]/u.test(text[at - 1])) continue;
+    const name = sorted.find((candidate) => {
+      const end = at + 1 + candidate.length;
+      return (
+        lower.startsWith(candidate.toLowerCase(), at + 1) &&
+        !/[\p{L}\p{N}_]/u.test(text[end] ?? "")
+      );
+    });
+    if (name) found.push({ index: at, length: name.length + 1, name });
+  }
+  return found;
 }
 
-interface MentionModuleOptions {
-  users: ActiveUser[];
-  onMentionSelect?: (userName: string) => void;
-}
+/** The @-suggestion list for a Quill editor. */
+export class MentionMenu {
+  private menu: HTMLElement | null = null;
+  private start = -1;
+  private matches: string[] = [];
+  private selected = 0;
 
-export class MentionModule {
-  quill: Quill;
-  options: MentionModuleOptions;
-  mentionContainer: HTMLElement | null = null;
-  isOpen = false;
-  searchTerm = '';
-  mentionStartIndex = -1;
-
-  constructor(quill: Quill, options: MentionModuleOptions) {
-    this.quill = quill;
-    this.options = options;
-    this.setupEventListeners();
+  constructor(
+    private quill: Quill,
+    private names: string[] = []
+  ) {
+    quill.on("text-change", this.refresh);
+    quill.on("selection-change", this.refresh);
   }
 
-  setupEventListeners() {
-    // Listen for text changes to detect @ symbol
-    this.quill.on('text-change', (delta, oldDelta, source) => {
-      if (source === 'user') {
-        this.handleTextChange();
-      }
-    });
-
-    // Listen for selection changes to close mention dropdown when cursor moves
-    this.quill.on('selection-change', (range, oldRange, source) => {
-      if (this.isOpen && range) {
-        const mentionRange = this.getMentionRange(range.index);
-        if (!mentionRange) {
-          this.closeMentionDropdown();
-        }
-      }
-    });
-
-    // Handle keyboard events for mention navigation
-    this.quill.keyboard.addBinding({
-      key: 'ArrowUp',
-      handler: () => {
-        if (this.isOpen) {
-          this.navigateMentions('up');
-          return false; // Prevent default behavior
-        }
-        return true;
-      }
-    });
-
-    this.quill.keyboard.addBinding({
-      key: 'ArrowDown',
-      handler: () => {
-        if (this.isOpen) {
-          this.navigateMentions('down');
-          return false;
-        }
-        return true;
-      }
-    });
-
-    this.quill.keyboard.addBinding({
-      key: 'Enter',
-      handler: () => {
-        if (this.isOpen) {
-          this.selectCurrentMention();
-          return false;
-        }
-        return true;
-      }
-    });
-
-    this.quill.keyboard.addBinding({
-      key: 'Escape',
-      handler: () => {
-        if (this.isOpen) {
-          this.closeMentionDropdown();
-          return false;
-        }
-        return true;
-      }
-    });
+  get isOpen() {
+    return this.menu !== null;
   }
 
-  handleTextChange() {
-    const selection = this.quill.getSelection();
-    if (!selection) return;
-
-    console.log('Text changed, current selection:', selection);
-    const mentionRange = this.getMentionRange(selection.index);
-    console.log('Mention range:', mentionRange);
-    
-    if (mentionRange) {
-      this.searchTerm = mentionRange.searchTerm;
-      this.mentionStartIndex = mentionRange.startIndex;
-      
-      console.log('Found mention range - searchTerm:', this.searchTerm, 'startIndex:', this.mentionStartIndex);
-      
-      if (!this.isOpen) {
-        console.log('Opening mention dropdown');
-        this.openMentionDropdown(selection.index);
-      } else {
-        console.log('Updating mention dropdown');
-        this.updateMentionDropdown();
-      }
-    } else if (this.isOpen) {
-      console.log('No mention range found, closing dropdown');
-      this.closeMentionDropdown();
-    }
+  setNames(names: string[]) {
+    this.names = names;
+    if (this.isOpen) this.refresh();
   }
 
-  getMentionRange(cursorIndex: number) {
-    const text = this.quill.getText();
-    
-    // Look backwards from cursor to find @ symbol
-    let startIndex = cursorIndex - 1;
-    while (startIndex >= 0 && text[startIndex] !== '@' && text[startIndex] !== ' ' && text[startIndex] !== '\n') {
-      startIndex--;
-    }
-    
-    if (startIndex >= 0 && text[startIndex] === '@') {
-      const searchTerm = text.slice(startIndex + 1, cursorIndex);
-      // Only show mentions if we have a reasonable search term (no spaces)
-      if (!searchTerm.includes(' ') && !searchTerm.includes('\n')) {
-        return {
-          startIndex: startIndex, // Include the @ symbol position
-          searchTerm
-        };
-      }
-    }
-    
-    return null;
+  refresh = () => {
+    const range = this.quill.getSelection();
+    if (!range || range.length > 0) return this.close();
+
+    const before = this.quill.getText(0, range.index);
+    const match = /(?:^|\s)@([^\s@]{0,40})$/.exec(before);
+    if (!match) return this.close();
+
+    const term = match[1].toLowerCase();
+    this.start = range.index - match[1].length - 1;
+    this.matches = this.names
+      .filter((name) => name.toLowerCase().includes(term))
+      .sort(
+        (a, b) =>
+          Number(b.toLowerCase().startsWith(term)) -
+          Number(a.toLowerCase().startsWith(term))
+      )
+      .slice(0, MAX_SUGGESTIONS);
+    if (this.matches.length === 0) return this.close();
+
+    this.selected = Math.min(this.selected, this.matches.length - 1);
+    this.render();
+  };
+
+  move(step: 1 | -1) {
+    const count = this.matches.length;
+    this.selected = (this.selected + step + count) % count;
+    this.render();
   }
 
-  openMentionDropdown(cursorIndex: number) {
-    this.isOpen = true;
-    this.createMentionContainer();
-    this.positionMentionDropdown(cursorIndex);
-    this.updateMentionDropdown();
+  choose(index = this.selected) {
+    const name = this.matches[index];
+    const range = this.quill.getSelection(true);
+    if (!name || !range) return this.close();
+    const { start } = this;
+    this.close();
+    this.quill.deleteText(start, range.index - start, "user");
+    this.quill.insertText(start, `@${name} `, "user");
+    this.quill.setSelection(start + name.length + 2, 0, "user");
   }
 
-  createMentionContainer() {
-    // Remove existing container if any
-    if (this.mentionContainer) {
-      this.mentionContainer.remove();
+  close = () => {
+    this.menu?.remove();
+    this.menu = null;
+    this.selected = 0;
+  };
+
+  destroy() {
+    this.close();
+    this.quill.off("text-change", this.refresh);
+    this.quill.off("selection-change", this.refresh);
+  }
+
+  // Built from DOM nodes, never innerHTML: names are typed by other people.
+  private render() {
+    if (!this.menu) {
+      this.menu = document.createElement("div");
+      this.menu.setAttribute("role", "listbox");
+      this.menu.setAttribute("aria-label", "People to mention");
+      this.menu.className =
+        "fixed z-50 max-h-72 w-60 overflow-y-auto rounded-lg bg-raised p-1 shadow-pop ring-1 ring-ink/10";
+      document.body.appendChild(this.menu);
     }
 
-    this.mentionContainer = document.createElement('div');
-    this.mentionContainer.className = 'mention-dropdown fixed z-50 bg-neomorphic-surface border border-neomorphic-border rounded-neomorphic shadow-neomorphic max-h-48 overflow-y-auto min-w-[200px]';
-    document.body.appendChild(this.mentionContainer);
-  }
+    this.menu.replaceChildren(
+      ...this.matches.map((name, index) => {
+        const row = document.createElement("div");
+        const active = index === this.selected;
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(active));
+        row.className = `flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm font-medium sm:min-h-9 ${
+          active ? "bg-brand-soft text-brand-deep" : "text-ink hover:bg-wash"
+        }`;
 
-  positionMentionDropdown(cursorIndex: number) {
-    if (!this.mentionContainer) return;
+        const avatar = document.createElement("span");
+        avatar.className =
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded text-[0.625rem] font-bold text-white";
+        avatar.style.backgroundColor = getUserColor(name);
+        avatar.textContent = getUserInitials(name);
 
-    const bounds = this.quill.getBounds(cursorIndex);
-    if (!bounds) return;
-    
-    const quillContainer = this.quill.container;
-    const quillRect = quillContainer.getBoundingClientRect();
+        const label = document.createElement("span");
+        label.className = "truncate";
+        label.textContent = name;
 
-    this.mentionContainer.style.top = `${quillRect.top + bounds.top + bounds.height + 5}px`;
-    this.mentionContainer.style.left = `${quillRect.left + bounds.left}px`;
-  }
-
-  updateMentionDropdown() {
-    if (!this.mentionContainer) return;
-
-    const filteredUsers = this.options.users.filter(user =>
-      user.userName.toLowerCase().includes(this.searchTerm.toLowerCase())
+        row.append(avatar, label);
+        // mousedown, so the editor keeps focus and its selection
+        row.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          this.choose(index);
+        });
+        return row;
+      })
     );
 
-    console.log('Updating mention dropdown with users:', filteredUsers);
-    console.log('Search term:', this.searchTerm);
-
-    if (filteredUsers.length === 0) {
-      console.log('No filtered users found, closing dropdown');
-      this.closeMentionDropdown();
-      return;
-    }
-
-    this.mentionContainer.innerHTML = `
-      <div class="py-2">
-        ${filteredUsers.map((user, index) => `
-          <div class="mention-item flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors hover:bg-neomorphic-border/20 ${index === 0 ? 'selected bg-electric-blue/10 text-electric-blue' : ''}" data-username="${user.userName}">
-            <div class="h-6 w-6 rounded-full bg-electric-blue/20 text-electric-blue text-xs flex items-center justify-center font-medium">
-              ${user.userName.charAt(0).toUpperCase()}
-            </div>
-            <div class="flex-1 min-w-0">
-              <div class="text-sm font-medium truncate">${user.userName}</div>
-              <div class="text-xs text-neomorphic-text-secondary">${this.getActivityStatus(user.lastActivity)}</div>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    `;
-
-    console.log('Dropdown HTML created, adding event listeners...');
-
-    // Add click handlers
-    this.mentionContainer.querySelectorAll('.mention-item').forEach((item, index) => {
-      item.addEventListener('click', (e) => {
-        console.log('Mention item clicked, event:', e);
-        e.preventDefault();
-        e.stopPropagation();
-        const userName = item.getAttribute('data-username');
-        console.log('Clicked username from attribute:', userName);
-        console.log('Item element:', item);
-        if (userName) {
-          console.log('About to call selectMention with:', userName);
-          this.selectMention(userName);
-        } else {
-          console.error('No username found in data-username attribute');
-        }
-      });
-      
-      // Also add mousedown to ensure we capture the event
-      item.addEventListener('mousedown', (e) => {
-        console.log('Mousedown on mention item');
-        e.preventDefault();
-      });
-    });
-  }
-
-  navigateMentions(direction: 'up' | 'down') {
-    if (!this.mentionContainer) return;
-
-    const items = this.mentionContainer.querySelectorAll('.mention-item');
-    const currentSelected = this.mentionContainer.querySelector('.mention-item.selected');
-    let newIndex = 0;
-
-    if (currentSelected) {
-      const currentIndex = Array.from(items).indexOf(currentSelected);
-      if (direction === 'up') {
-        newIndex = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-      } else {
-        newIndex = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-      }
-    }
-
-    // Update selected state
-    items.forEach((item, index) => {
-      if (index === newIndex) {
-        item.classList.add('selected', 'bg-electric-blue/10', 'text-electric-blue');
-      } else {
-        item.classList.remove('selected', 'bg-electric-blue/10', 'text-electric-blue');
-      }
-    });
-  }
-
-  selectCurrentMention() {
-    if (!this.mentionContainer) return;
-
-    const selectedItem = this.mentionContainer.querySelector('.mention-item.selected');
-    if (selectedItem) {
-      const userName = selectedItem.getAttribute('data-username');
-      if (userName) {
-        this.selectMention(userName);
-      }
-    }
-  }
-
-  selectMention(userName: string) {
-    console.log('selectMention called with:', userName);
-    console.log('mentionStartIndex:', this.mentionStartIndex);
-    
-    // Replace the search term with the mention
-    const range = this.quill.getSelection();
-    console.log('current selection range:', range);
-    
-    if (range && this.mentionStartIndex >= 0) {
-      // Get the current text to see what we're working with
-      const currentText = this.quill.getText();
-      console.log('current text around mention:', currentText.slice(Math.max(0, this.mentionStartIndex - 5), this.mentionStartIndex + 20));
-      
-      // Calculate the total length to delete: from @ symbol to current cursor
-      const deleteLength = range.index - this.mentionStartIndex;
-      console.log('deleteLength:', deleteLength, 'from index', this.mentionStartIndex, 'to', range.index);
-      
-      // Try a simpler approach: just delete and insert
-      try {
-        // Delete the @ symbol and search term
-        this.quill.deleteText(this.mentionStartIndex, deleteLength);
-        
-        // Insert just the plain mention text first (without formatting to see if it works)
-        this.quill.insertText(this.mentionStartIndex, `@${userName} `);
-        
-        // Set cursor after the mention
-        const newCursorPosition = this.mentionStartIndex + userName.length + 2;
-        console.log('setting cursor to position:', newCursorPosition);
-        this.quill.setSelection(newCursorPosition);
-        
-        console.log('Mention insertion completed successfully');
-      } catch (error) {
-        console.error('Error during mention insertion:', error);
-      }
-    } else {
-      console.log('Cannot insert mention: invalid range or mentionStartIndex');
-    }
-
-    this.closeMentionDropdown();
-    
-    // Call callback if provided
-    if (this.options.onMentionSelect) {
-      this.options.onMentionSelect(userName);
-    }
-  }
-
-  closeMentionDropdown() {
-    this.isOpen = false;
-    if (this.mentionContainer) {
-      this.mentionContainer.remove();
-      this.mentionContainer = null;
-    }
-    this.searchTerm = '';
-    this.mentionStartIndex = -1;
-  }
-
-  getActivityStatus(lastActivity: number): string {
-    const now = Date.now();
-    const diff = now - lastActivity;
-    
-    if (diff < 5 * 60 * 1000) { // 5 minutes
-      return 'Active now';
-    } else if (diff < 30 * 60 * 1000) { // 30 minutes
-      return 'Recently active';
-    } else if (diff < 24 * 60 * 60 * 1000) { // 24 hours
-      return 'Active today';
-    } else if (diff < 7 * 24 * 60 * 60 * 1000) { // 7 days
-      return 'Active this week';
-    } else {
-      return 'Available';
-    }
-  }
-
-  // Update users list (called when active users change)
-  updateUsers(users: ActiveUser[]) {
-    this.options.users = users;
-    if (this.isOpen) {
-      this.updateMentionDropdown();
-    }
-  }
-
-  // Cleanup
-  destroy() {
-    this.closeMentionDropdown();
+    const caret = this.quill.getBounds(this.start);
+    const editor = this.quill.container.getBoundingClientRect();
+    if (!caret) return;
+    const { offsetHeight, offsetWidth } = this.menu;
+    const above = editor.top + caret.top - offsetHeight - 6;
+    const left = editor.left + caret.left;
+    this.menu.style.top = `${above > 8 ? above : editor.top + caret.bottom + 6}px`;
+    this.menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - offsetWidth - 8))}px`;
   }
 }
-
-// Register the module with Quill
-export const registerMentionModule = () => {
-  Quill.register('modules/mention', MentionModule);
-};

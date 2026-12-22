@@ -1,292 +1,285 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import {
-  Search,
-  Grid3x3,
+  Download,
+  LayoutGrid,
   List,
-  FileText,
-  Image,
-  Video,
-  Music,
-  File,
-  ExternalLink,
+  MessageSquareText,
+  Play,
+  Search,
 } from "lucide-react";
-import { useState, useMemo } from "react";
-import { cn } from "@/lib/utils";
-import {
-  useGetWorkspaceMedia,
-  useGetWorkspaceMediaStats,
-} from "@/features/messages/api/use-get-workspace-media";
-import { useConvexWorkspaceId } from "@/hooks/use-convex-workspace-id";
-import { formatFileSize } from "@/lib/upload";
 
-interface MediaGalleryProps {
-  className?: string;
+import { FileGlyph } from "./files/file-glyph";
+import { downloadUrl, ViewableFile } from "./files/file-viewer";
+import { Highlight } from "./highlight";
+import { PanelHeader } from "./panel-header";
+import { Input } from "@/components/ui/input";
+import { useGetWorkspaceMedia } from "@/features/messages/api/use-get-workspace-media";
+import { formatRelativeDate } from "@/lib/format";
+import { formatFileSize, getFileKind } from "@/lib/upload";
+import { cn } from "@/lib/utils";
+import { Id } from "../../convex/_generated/dataModel";
+
+const filters = [
+  { id: "all", label: "All" },
+  { id: "images", label: "Images" },
+  { id: "videos", label: "Videos" },
+  { id: "audio", label: "Audio" },
+  { id: "documents", label: "Documents" },
+] as const;
+
+type Filter = (typeof filters)[number]["id"];
+
+interface SharedFile extends ViewableFile {
+  id: string;
+  messageId: string;
+  channelId: string;
+  uploadedBy: string;
+  uploadedAt: number;
 }
 
-export function MediaGallery({ className }: MediaGalleryProps) {
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [filter, setFilter] = useState<
-    "all" | "images" | "videos" | "audio" | "documents"
-  >("all");
-  const [searchQuery, setSearchQuery] = useState("");
+const categoryOf = (file: SharedFile): Exclude<Filter, "all"> => {
+  const kind = getFileKind(file.type, file.name);
+  if (kind === "image") return "images";
+  if (kind === "video") return "videos";
+  return kind === "audio" ? "audio" : "documents";
+};
 
-  const workspaceId = useConvexWorkspaceId();
+interface MediaGalleryProps {
+  workspaceId: Id<"workspaces">;
+  hiddenChannelIds: Set<string>;
+  onOpenFile: (file: ViewableFile) => void;
+  onOpenMessage: (messageId: string, channelId: string) => void;
+}
 
-  const mediaFiles =
-    useGetWorkspaceMedia({
-      workspaceId: workspaceId || null,
-      mediaType: filter,
-      limit: 100,
-    }) || [];
+function Preview({ file }: { file: SharedFile }) {
+  const [failed, setFailed] = useState(false);
+  const kind = getFileKind(file.type, file.name);
 
-  const mediaStats = useGetWorkspaceMediaStats({
-    workspaceId: workspaceId || null,
-  });
-
-  const isLoadingMedia = !mediaFiles;
-
-  const filteredMedia = useMemo(() => {
-    if (!searchQuery.trim()) return mediaFiles;
-    return mediaFiles.filter(
-      (item: any) =>
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.uploadedBy.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [mediaFiles, searchQuery]);
-
-  const formatDate = (timestamp: number) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffInMs = now.getTime() - date.getTime();
-    const diffInHours = diffInMs / (1000 * 60 * 60);
-    const diffInDays = diffInHours / 24;
-
-    if (diffInHours < 1) {
-      return "Just now";
-    } else if (diffInHours < 24) {
-      return `${Math.floor(diffInHours)}h ago`;
-    } else if (diffInDays < 7) {
-      return `${Math.floor(diffInDays)}d ago`;
-    } else {
-      return date.toLocaleDateString();
-    }
-  };
-
-  const getFileIcon = (type: string, category: string) => {
-    const cls = "h-4 w-4 text-fog";
-    switch (category) {
-      case "images":
-        return <Image className={cls} />;
-      case "videos":
-        return <Video className={cls} />;
-      case "audio":
-        return <Music className={cls} />;
-      case "documents":
-        return <FileText className={cls} />;
-      default:
-        return <File className={cls} />;
-    }
-  };
-
-  const openFile = (url: string) => {
-    window.open(url, "_blank");
-  };
-
-  if (isLoadingMedia) {
+  if (!failed && kind === "image") {
     return (
-      <div className={cn("flex h-full min-h-0 flex-col bg-paper p-3 text-ink sm:p-6", className)}>
-        <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-48 animate-pulse rounded-[12px] bg-wash" />
-          ))}
-        </div>
-      </div>
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={file.url}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover"
+      />
     );
   }
+  if (!failed && kind === "video") {
+    return (
+      <>
+        <video
+          src={`${file.url}#t=0.1`}
+          preload="metadata"
+          muted
+          playsInline
+          onError={() => setFailed(true)}
+          className="h-full w-full bg-black object-cover"
+        />
+        <span className="absolute flex h-10 w-10 items-center justify-center rounded-full bg-black/65 text-white">
+          <Play className="ml-0.5 h-4 w-4 fill-current" />
+        </span>
+      </>
+    );
+  }
+  return <FileGlyph name={file.name} type={file.type} size={68} />;
+}
+
+export function MediaGallery({
+  workspaceId,
+  hiddenChannelIds,
+  onOpenFile,
+  onOpenMessage,
+}: MediaGalleryProps) {
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+
+  const result = useGetWorkspaceMedia({ workspaceId, limit: 500 }) as
+    | SharedFile[]
+    | undefined;
+
+  const all = useMemo(
+    () => result?.filter((file) => !hiddenChannelIds.has(file.channelId)),
+    [result, hiddenChannelIds]
+  );
+  const count = (id: Filter) =>
+    id === "all"
+      ? (all?.length ?? 0)
+      : (all?.filter((file) => categoryOf(file) === id).length ?? 0);
+
+  const needle = query.trim().toLowerCase();
+  const files = (all ?? []).filter(
+    (file) =>
+      (filter === "all" || categoryOf(file) === filter) &&
+      (!needle ||
+        file.name.toLowerCase().includes(needle) ||
+        file.uploadedBy.toLowerCase().includes(needle))
+  );
+  const totalSize = (all ?? []).reduce((sum, f) => sum + (f.size ?? 0), 0);
 
   return (
-    <div className={cn("flex h-full min-h-0 flex-col bg-paper p-3 text-ink sm:p-6", className)}>
-      <div className="mb-5 flex-shrink-0 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight">
-              Media gallery
-            </h2>
-            {mediaStats && (
-              <p className="mt-0.5 text-sm text-fog">
-                {mediaStats.total} files, {formatFileSize(mediaStats.totalSize)}
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-wash p-1">
+    <div className="flex h-full flex-col">
+      <PanelHeader
+        title="Files"
+        subtitle={
+          all && all.length > 0
+            ? `${all.length} shared, ${formatFileSize(totalSize)}`
+            : undefined
+        }
+      >
+        <button
+          type="button"
+          onClick={() => setView("grid")}
+          aria-pressed={view === "grid"}
+          className="icon-btn"
+          aria-label="Show as grid"
+          title="Show as grid"
+        >
+          <LayoutGrid className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setView("list")}
+          aria-pressed={view === "list"}
+          className="icon-btn"
+          aria-label="Show as list"
+          title="Show as list"
+        >
+          <List className="h-4 w-4" />
+        </button>
+      </PanelHeader>
+
+      <div className="flex shrink-0 flex-col gap-3 px-4 pt-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+          {filters.map(({ id, label }) => (
             <button
-              onClick={() => setViewMode("grid")}
+              key={id}
+              type="button"
+              onClick={() => setFilter(id)}
+              aria-pressed={filter === id}
               className={cn(
-                "rounded-lg p-2",
-                viewMode === "grid"
-                  ? "bg-paper text-ink shadow-card"
-                  : "text-fog hover:text-ink"
+                "h-9 shrink-0 rounded-md px-3 text-sm font-semibold transition-colors sm:h-8",
+                filter === id
+                  ? "bg-brand-soft text-brand-deep"
+                  : "text-fog hover:bg-wash hover:text-ink"
               )}
-              title="Grid view"
-              aria-label="Grid view"
-              aria-pressed={viewMode === "grid"}
             >
-              <Grid3x3 className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={cn(
-                "rounded-lg p-2",
-                viewMode === "list"
-                  ? "bg-paper text-ink shadow-card"
-                  : "text-fog hover:text-ink"
+              {label}
+              {all && (
+                <span className="ml-1.5 font-medium">
+                  {count(id)}
+                </span>
               )}
-              title="List view"
-              aria-label="List view"
-              aria-pressed={viewMode === "list"}
-            >
-              <List className="h-4 w-4" />
             </button>
-          </div>
+          ))}
         </div>
-
-        <div className="flex min-w-0 flex-col gap-3 lg:flex-row">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
-            <input
-              placeholder="Search by file or person"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-[10px] border border-line bg-paper py-2.5 pl-10 pr-4 text-sm text-ink outline-none placeholder:text-fog focus:border-brand"
-            />
-          </div>
-
-          <div className="flex min-w-0 gap-1 overflow-x-auto rounded-[10px] border border-line bg-wash p-1 custom-scrollbar">
-            {[
-              { id: "all", label: "All", count: mediaStats?.total },
-              { id: "images", label: "Images", count: mediaStats?.images },
-              { id: "videos", label: "Videos", count: mediaStats?.videos },
-              { id: "audio", label: "Audio", count: mediaStats?.audio },
-              { id: "documents", label: "Docs", count: mediaStats?.documents },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id as any)}
-                className={cn(
-                  "whitespace-nowrap rounded-lg px-3 py-1.5 text-sm",
-                  filter === tab.id
-                    ? "bg-paper font-medium text-ink shadow-card"
-                    : "text-fog hover:text-ink"
-                )}
-                aria-pressed={filter === tab.id}
-              >
-                {tab.label}{" "}
-                <span className="ml-1 text-xs text-fog">{tab.count || 0}</span>
-              </button>
-            ))}
-          </div>
+        <div className="relative lg:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fog" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="File or person"
+            aria-label="Filter files"
+            className="pl-9 sm:h-9"
+          />
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar">
-        {filteredMedia.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-wash">
-              <File className="h-6 w-6 text-fog" />
-            </div>
-            <h3 className="mt-4 font-semibold">No files found</h3>
-            <p className="mt-1 max-w-sm text-sm leading-relaxed text-fog">
-              {searchQuery
-                ? "Nothing matches that search. Try a different name."
-                : "Files shared in channels will show up here."}
-            </p>
-          </div>
-        ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-1 gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredMedia.map((item: any) => (
-              <button
-                key={item.id}
-                className="group overflow-hidden rounded-[12px] border border-line bg-paper text-left hover:border-brand/40"
-                onClick={() => openFile(item.url)}
-              >
-                <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-wash">
-                  {item.category === "images" ? (
-                    <img
-                      src={item.url}
-                      alt={item.name}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.style.display = "none";
-                        target.nextElementSibling?.classList.remove("hidden");
-                      }}
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-1.5">
-                      {getFileIcon(item.type, item.category)}
-                      <span className="text-xs text-fog">{item.category}</span>
-                    </div>
-                  )}
-                  <div className="hidden flex-col items-center gap-1.5">
-                    {getFileIcon(item.type, item.category)}
-                  </div>
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 group-hover:opacity-100">
-                    <ExternalLink className="h-5 w-5 text-white" />
-                  </div>
-                </div>
-                <div className="space-y-0.5 p-3">
-                  <span className="block truncate text-sm font-medium">
-                    {item.name}
-                  </span>
-                  <span className="block text-[13px] text-fog">
-                    {formatFileSize(item.size || 0)}, {item.uploadedBy},{" "}
-                    {formatDate(item.uploadedAt)}
-                  </span>
-                </div>
-              </button>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-4">
+        {all === undefined ? (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="space-y-2.5">
+                <div className="skeleton aspect-[4/3] rounded-lg" />
+                <div className="skeleton h-3.5 w-3/4" />
+              </div>
             ))}
           </div>
-        ) : (
-          <ul className="space-y-1.5 overflow-hidden rounded-[12px] border border-line pb-1 pt-1">
-            {filteredMedia.map((item: any) => (
-              <li key={item.id}>
+        ) : files.length === 0 ? (
+          <p className="max-w-[46ch] py-3 text-body text-fog">
+            {all.length === 0
+              ? "No files yet. Anything attached to a message in a channel is collected here."
+              : needle
+                ? `No files match “${query.trim()}”.`
+                : `No ${filter} have been shared yet.`}
+          </p>
+        ) : view === "grid" ? (
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+            {files.map((file) => (
+              <li key={file.id} className="min-w-0">
                 <button
-                  className="group flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-wash"
-                  onClick={() => openFile(item.url)}
+                  type="button"
+                  onClick={() => onOpenFile(file)}
+                  className="group block w-full rounded-lg text-left"
                 >
-                  <div className="relative flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash">
-                    {item.category === "images" ? (
-                      <img
-                        src={item.url}
-                        alt=""
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.style.display = "none";
-                          target.nextElementSibling?.classList.remove("hidden");
-                        }}
-                      />
-                    ) : (
-                      getFileIcon(item.type, item.category)
-                    )}
-                    <div className="hidden">
-                      {getFileIcon(item.type, item.category)}
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {item.name}
-                    </span>
-                    <span className="mt-0.5 block truncate text-[13px] text-fog">
-                      {formatFileSize(item.size || 0)}, {item.uploadedBy},{" "}
-                      {formatDate(item.uploadedAt)}
-                    </span>
-                  </div>
-                  <ExternalLink className="h-4 w-4 shrink-0 text-fog opacity-0 group-hover:opacity-100" />
+                  <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-wash ring-1 ring-inset ring-ink/[0.07] transition-colors group-hover:bg-brand-soft">
+                    <Preview file={file} />
+                  </span>
+                  <span className="mt-2 block truncate text-sm font-semibold">
+                    <Highlight text={file.name} query={query} />
+                  </span>
+                  <span className="block truncate text-meta text-fog">
+                    <Highlight text={file.uploadedBy} query={query} />,{" "}
+                    {formatRelativeDate(file.uploadedAt)}
+                  </span>
                 </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="divide-y divide-line">
+            {files.map((file) => (
+              <li
+                key={file.id}
+                className="flex items-center gap-1 py-1 [&_.icon-btn]:hover:bg-ink/[0.07]"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenFile(file)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 text-left hover:bg-wash"
+                >
+                  <FileGlyph name={file.name} type={file.type} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">
+                      <Highlight text={file.name} query={query} />
+                    </span>
+                    <span className="block truncate text-meta text-fog md:hidden">
+                      {formatFileSize(file.size ?? 0)}, {file.uploadedBy}
+                    </span>
+                  </span>
+                  <span className="hidden w-36 truncate text-meta text-fog md:block">
+                    <Highlight text={file.uploadedBy} query={query} />
+                  </span>
+                  <span className="hidden w-20 text-right text-meta text-fog md:block">
+                    {formatFileSize(file.size ?? 0)}
+                  </span>
+                  <span className="hidden w-28 text-right text-meta text-fog md:block">
+                    {formatRelativeDate(file.uploadedAt)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenMessage(file.messageId, file.channelId)}
+                  className="icon-btn"
+                  aria-label={`Show ${file.name} in its channel`}
+                  title="Show in channel"
+                >
+                  <MessageSquareText className="h-4 w-4" />
+                </button>
+                <a
+                  href={downloadUrl(file.url)}
+                  download={file.name}
+                  className="icon-btn"
+                  aria-label={`Download ${file.name}`}
+                  title="Download"
+                >
+                  <Download className="h-4 w-4" />
+                </a>
               </li>
             ))}
           </ul>

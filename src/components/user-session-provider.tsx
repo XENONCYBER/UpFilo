@@ -1,64 +1,67 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 
 interface UserSessionContextType {
   userName: string | null;
-  setUserName: (name: string) => void;
-  clearUserName: () => void;
-  hasUserNameForWorkspace: (workspaceId: string) => boolean;
+  /** Restores the name saved for a workspace. False when there is none. */
+  loadUserName: (workspaceId: string) => boolean;
+  saveUserName: (workspaceId: string, name: string) => void;
+  clearUserName: (workspaceId: string) => void;
 }
 
 const UserSessionContext = createContext<UserSessionContextType | undefined>(
   undefined
 );
 
-export function UserSessionProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const [userName, setUserNameState] = useState<string | null>(null);
-  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string | null>(
-    null
+const storageKey = (workspaceId: string) => `upfilo-user-name-${workspaceId}`;
+
+export function UserSessionProvider({ children }: { children: ReactNode }) {
+  const [userName, setUserName] = useState<string | null>(null);
+
+  const loadUserName = useCallback((workspaceId: string) => {
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(storageKey(workspaceId));
+    } catch {
+      // Storage blocked: ask for a name again.
+    }
+    setUserName(saved);
+    return Boolean(saved);
+  }, []);
+
+  const saveUserName = useCallback((workspaceId: string, name: string) => {
+    setUserName(name);
+    try {
+      sessionStorage.setItem(storageKey(workspaceId), name);
+    } catch {
+      // The name still works until this tab closes.
+    }
+  }, []);
+
+  const clearUserName = useCallback((workspaceId: string) => {
+    setUserName(null);
+    try {
+      sessionStorage.removeItem(storageKey(workspaceId));
+    } catch {
+      // Nothing was stored.
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({ userName, loadUserName, saveUserName, clearUserName }),
+    [userName, loadUserName, saveUserName, clearUserName]
   );
 
-  const getStorageKey = (workspaceId: string) =>
-    `upfilo-user-name-${workspaceId}`;
-
-  const setUserName = (name: string) => {
-    setUserNameState(name);
-    if (currentWorkspaceId) {
-      sessionStorage.setItem(getStorageKey(currentWorkspaceId), name);
-    }
-  };
-
-  const clearUserName = () => {
-    setUserNameState(null);
-    if (currentWorkspaceId) {
-      sessionStorage.removeItem(getStorageKey(currentWorkspaceId));
-    }
-  };
-
-  const hasUserNameForWorkspace = (workspaceId: string): boolean => {
-    const savedName = sessionStorage.getItem(getStorageKey(workspaceId));
-    return !!savedName;
-  };
-
-  const loadUserNameForWorkspace = (workspaceId: string) => {
-    const savedName = sessionStorage.getItem(getStorageKey(workspaceId));
-    if (savedName) {
-      setUserNameState(savedName);
-    } else {
-      setUserNameState(null);
-    }
-    setCurrentWorkspaceId(workspaceId);
-  };
-
   return (
-    <UserSessionContext.Provider
-      value={{ userName, setUserName, clearUserName, hasUserNameForWorkspace }}
-    >
+    <UserSessionContext.Provider value={value}>
       {children}
     </UserSessionContext.Provider>
   );
@@ -69,25 +72,5 @@ export function useUserSession() {
   if (context === undefined) {
     throw new Error("useUserSession must be used within a UserSessionProvider");
   }
-  return context;
-}
-
-// Export the loadUserNameForWorkspace function separately
-export function useWorkspaceUserSession(workspaceId: string) {
-  const context = useContext(UserSessionContext);
-  const [hasLoaded, setHasLoaded] = useState(false);
-
-  useEffect(() => {
-    if (workspaceId && !hasLoaded) {
-      // Load username for this workspace
-      const storageKey = `upfilo-user-name-${workspaceId}`;
-      const savedName = sessionStorage.getItem(storageKey);
-      if (savedName) {
-        context?.setUserName(savedName);
-      }
-      setHasLoaded(true);
-    }
-  }, [workspaceId, context, hasLoaded]);
-
   return context;
 }
