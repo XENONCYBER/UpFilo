@@ -1,3 +1,5 @@
+import { cleanupStoredFiles } from "../../shared/api/cleanup-files";
+import { toUserError } from "../../shared/api/user-error";
 import { useMutation } from "convex/react";
 
 import { api } from "../../../../convex/_generated/api";
@@ -8,7 +10,10 @@ type RequestType = {
     id: Id<"channels">;
 };
 
-type ResponseType = Id<"channels"> | null;
+type ResponseType = {
+    channelId: Id<"channels">;
+    fileUrls: string[];
+} | null;
 
 type Options = {
     onSuccess?: (data: ResponseType) => void;
@@ -25,7 +30,7 @@ export const useRemoveChannel = () => {
     const isPending= useMemo(() => status === "pending", [status]);
     const isSuccess= useMemo(() => status === "success", [status]);
     const isError= useMemo(() => status === "error", [status]);
-    const isSettled= useMemo(() => status === "settled", [status]);
+    const isSettled = useMemo(() => status === "success" || status === "error", [status]);
 
     const mutation = useMutation(api.channels.remove);
 
@@ -37,9 +42,11 @@ export const useRemoveChannel = () => {
             const response = await mutation(values);
             setData(response);
             setStatus("success");
+            if (response?.fileUrls.length) void cleanupStoredFiles(response.fileUrls);
             options?.onSuccess?.(response);
             return response;
-        } catch (error){
+        } catch (error) {
+            toUserError(error);
             setStatus("error");
             setError(error as Error);
             options?.onError?.(error as Error);
@@ -47,7 +54,6 @@ export const useRemoveChannel = () => {
                 throw error;
             }
         } finally{
-            setStatus("settled");
             options?.onSettled?.();
         }
     }, [mutation]);

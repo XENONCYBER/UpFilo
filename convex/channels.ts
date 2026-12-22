@@ -1,5 +1,20 @@
-import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+
+function normalizeChannelName(raw: string) {
+    const name = raw.trim().replace(/\s+/g, "-").toLowerCase();
+    if (!name) throw new ConvexError("Channel name is required");
+    if (name.length > 80) throw new ConvexError("Channel name must be 80 characters or fewer");
+    return name;
+}
+
+async function requireGroup(ctx: MutationCtx, groupId: Id<"channelGroups">, workspaceId: Id<"workspaces">) {
+    const group = await ctx.db.get(groupId);
+    if (!group || group.workspaceId !== workspaceId) {
+        throw new ConvexError("Channel group not found");
+    }
+}
 
 // Get all channels for a workspace
 export const get = query({
@@ -63,27 +78,26 @@ export const create = mutation({
         description: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
-        const parsedName = args.name.replace(/\s+/g, "-").toLowerCase();
+        const parsedName = normalizeChannelName(args.name);
+        if (!(await ctx.db.get(args.workspaceId))) {
+            throw new ConvexError("Workspace not found");
+        }
+        if (args.groupId) await requireGroup(ctx, args.groupId, args.workspaceId);
 
-        // Get the highest order for channels in this group or workspace
-        let existingChannels;
-        if (args.groupId) {
-            existingChannels = await ctx.db
+        // Next position after the highest order (channels can be reordered)
+        const siblings = args.groupId
+            ? await ctx.db
                 .query("channels")
                 .withIndex("by_group_id", (q) => q.eq("groupId", args.groupId))
-                .order("desc")
-                .first();
-        } else {
-            existingChannels = await ctx.db
+                .collect()
+            : await ctx.db
                 .query("channels")
-                .withIndex("by_workspace_id_and_type", (q) => 
+                .withIndex("by_workspace_id_and_type", (q) =>
                     q.eq("workspaceId", args.workspaceId).eq("type", args.type)
                 )
-                .order("desc")
-                .first();
-        }
+                .collect();
 
-        const order = existingChannels ? existingChannels.order + 1 : 0;
+        const order = siblings.reduce((max, c) => Math.max(max, c.order + 1), 0);
         const now = Date.now();
 
         const channelId = await ctx.db.insert("channels", {
@@ -115,7 +129,7 @@ export const update = mutation({
     handler: async (ctx, args) => {
         const channel = await ctx.db.get(args.id);
         if (!channel) {
-            throw new Error("Channel not found");
+            throw new ConvexError("Channel not found");
         }
 
         const updates: any = {
@@ -124,7 +138,7 @@ export const update = mutation({
 
         // Only update if values are provided and not empty
         if (args.name !== undefined && args.name.trim().length > 0) {
-            updates.name = args.name.replace(/\s+/g, "-").toLowerCase();
+            updates.name = normalizeChannelName(args.name);
         }
 
         if (args.description !== undefined) {
@@ -132,6 +146,7 @@ export const update = mutation({
         }
 
         if (args.groupId !== undefined) {
+            await requireGroup(ctx, args.groupId, channel.workspaceId);
             updates.groupId = args.groupId;
         }
 
@@ -208,6 +223,7 @@ export const reorderChannels = mutation({
         const now = Date.now();
         
         for (const { channelId, order } of args.channelOrders) {
+            if (!(await ctx.db.get(channelId))) continue; // deleted meanwhile
             await ctx.db.patch(channelId, {
                 order,
                 updatedAt: now,
@@ -237,8 +253,10 @@ export const getChannelsWithGroups = query({
             .collect();
 
         // Group channels by their group and type
-        const groupedChannels = groups.map(group => ({
+        groups.sort((a, b) => a.order - b.order);
+        const groupedChannels = groups.map(({ password, ...group }) => ({
             ...group,
+            hasPassword: !!password,
             channels: channels
                 .filter(channel => channel.groupId === group._id)
                 .sort((a, b) => a.order - b.order)
@@ -246,13 +264,14 @@ export const getChannelsWithGroups = query({
 
         // Also get ungrouped channels
         const ungroupedChannels = channels
-            .filter(channel => !channel.groupId)
+            // includes channels whose group no longer exists
+            .filter(channel => !groups.some(g => g._id === channel.groupId))
             .sort((a, b) => a.order - b.order);
 
         return {
             groupedChannels,
             ungroupedChannels,
-            groups: groups.sort((a, b) => a.order - b.order),
+            groups: groups.map(({ password, ...group }) => ({ ...group, hasPassword: !!password })),
         };
     },
 });

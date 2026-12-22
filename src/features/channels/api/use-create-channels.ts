@@ -1,3 +1,4 @@
+import { toUserError } from "../../shared/api/user-error";
 import { useMutation } from "convex/react";
 
 import { api } from "../../../../convex/_generated/api";
@@ -30,7 +31,7 @@ export const useCreateChannel = () => {
     const isPending= useMemo(() => status === "pending", [status]);
     const isSuccess= useMemo(() => status === "success", [status]);
     const isError= useMemo(() => status === "error", [status]);
-    const isSettled= useMemo(() => status === "settled", [status]);
+    const isSettled = useMemo(() => status === "success" || status === "error", [status]);
 
     const mutation = useMutation(api.channels.create);
 
@@ -44,7 +45,8 @@ export const useCreateChannel = () => {
             setStatus("success");
             options?.onSuccess?.(response);
             return response;
-        } catch (error){
+        } catch (error) {
+            toUserError(error);
             setStatus("error");
             setError(error as Error);
             options?.onError?.(error as Error);
@@ -52,7 +54,6 @@ export const useCreateChannel = () => {
                 throw error;
             }
         } finally{
-            setStatus("settled");
             options?.onSettled?.();
         }
     }, [mutation]);

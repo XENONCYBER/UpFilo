@@ -3,13 +3,13 @@ import { Id } from "../../../../convex/_generated/dataModel";
 import { api } from "../../../../convex/_generated/api";
 
 interface UseGetChannelsProps {
-    workspaceId: Id<"workspaces">;
+    workspaceId?: Id<"workspaces">;
     type?: "group" | "user";
     groupId?: Id<"channelGroups">;
 }
 
 export const useGetChannels = ({ workspaceId, type, groupId }: UseGetChannelsProps) => {
-    const data = useQuery(api.channels.get, { workspaceId, type, groupId });
+    const data = useQuery(api.channels.get, workspaceId ? { workspaceId, type, groupId } : "skip");
     const isLoading = data === undefined;
 
     return { data, isLoading };

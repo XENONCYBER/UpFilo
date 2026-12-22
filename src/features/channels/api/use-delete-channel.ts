@@ -1,3 +1,4 @@
+import { cleanupStoredFiles } from "../../shared/api/cleanup-files";
 import { useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useCallback, useMemo, useState } from "react";
@@ -19,30 +20,6 @@ type Options = {
     throwError?: boolean;
 };
 
-// Helper function to delete files from Backblaze
-async function cleanupFiles(fileUrls: string[]) {
-    if (fileUrls.length === 0) return;
-    
-    try {
-        const response = await fetch('/api/deleteFiles', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ fileUrls }),
-        });
-        
-        if (!response.ok) {
-            console.error('Failed to cleanup files from storage');
-        } else {
-            const result = await response.json();
-            console.log(`Cleaned up ${result.deletedCount} files from storage`);
-        }
-    } catch (error) {
-        console.error('Error cleaning up files:', error);
-    }
-}
-
 export const useDeleteChannel = () => {
     const [data, setData] = useState<ResponseType>(null);
     const [error, setError] = useState<Error | null>(null);
@@ -51,7 +28,7 @@ export const useDeleteChannel = () => {
     const isPending = useMemo(() => status === "pending", [status]);
     const isSuccess = useMemo(() => status === "success", [status]);
     const isError = useMemo(() => status === "error", [status]);
-    const isSettled = useMemo(() => status === "settled", [status]);
+    const isSettled = useMemo(() => status === "success" || status === "error", [status]);
 
     const mutation = useMutation(api.channels.remove);
 
@@ -66,7 +43,7 @@ export const useDeleteChannel = () => {
             
             // Cleanup files from Backblaze storage (fire and forget)
             if (response?.fileUrls && response.fileUrls.length > 0) {
-                cleanupFiles(response.fileUrls);
+                void cleanupStoredFiles(response.fileUrls);
             }
             
             options?.onSuccess?.(response);
@@ -79,7 +56,6 @@ export const useDeleteChannel = () => {
                 throw error;
             }
         } finally {
-            setStatus("settled");
             options?.onSettled?.();
         }
     }, [mutation]);

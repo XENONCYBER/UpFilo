@@ -1,240 +1,303 @@
+// Server-only Backblaze B2 access.
+import { createHash, createHmac } from 'node:crypto';
 import B2 from 'backblaze-b2';
+import { makeStorageName, sanitizeFileName, streamUrl } from './storage-names';
 
-// Initialize B2 client
-const b2 = new B2({
-  applicationKeyId: process.env.B2_APPLICATION_KEY_ID!,
-  applicationKey: process.env.B2_APPLICATION_KEY!,
-});
+export { sanitizeFileName };
 
-let isAuthorized = false;
-let uploadUrl: string | null = null;
-let uploadAuthToken: string | null = null;
+// B2 auth tokens last 24 hours; renew well before that.
+const AUTH_TTL_MS = 20 * 60 * 60 * 1000;
+export const PRESIGN_EXPIRES_SECONDS = 15 * 60;
 
-// Authorize B2 (auth token is cached; upload URLs are NOT — B2 can
-// reject a reused URL after a failed attempt, so we fetch a fresh one
-// for every file in uploadFileToB2 below).
-export async function authorizeB2() {
-  if (!isAuthorized) {
-    await b2.authorize();
-    isAuthorized = true;
+export class StorageError extends Error {
+  constructor(message: string, readonly status?: number, readonly code?: string) {
+    super(message);
+    this.name = 'StorageError';
   }
-
-  return { uploadUrl, uploadAuthToken };
 }
 
-// Fetch a fresh upload URL for a single file upload.
-async function getFreshUploadUrl() {
-  if (!isAuthorized) {
-    await b2.authorize();
-    isAuthorized = true;
+export interface B2Session {
+  client: B2;
+  authorizationToken: string;
+  accountId: string;
+  downloadUrl: string;
+  s3ApiUrl?: string;
+  keyId: string;
+  applicationKey: string;
+  bucketId: string;
+  bucketName: string;
+  expiresAt: number;
+}
+
+export function errorStatus(error: unknown): number | undefined {
+  const e = error as { status?: number; response?: { status?: number } } | null;
+  return e?.response?.status ?? e?.status;
+}
+
+function readConfig() {
+  const keyId = process.env.B2_APPLICATION_KEY_ID;
+  const applicationKey = process.env.B2_APPLICATION_KEY;
+  const bucketId = process.env.B2_BUCKET_ID;
+  const bucketName = process.env.B2_BUCKET_NAME;
+  if (!keyId || !applicationKey || !bucketId || !bucketName) {
+    throw new StorageError(
+      'File storage is not configured (set the B2_* environment variables).',
+      503,
+      'STORAGE_NOT_CONFIGURED'
+    );
   }
-  const response = await b2.getUploadUrl({
-    bucketId: process.env.B2_BUCKET_ID!,
+  return { keyId, applicationKey, bucketId, bucketName };
+}
+
+async function authorize(): Promise<B2Session> {
+  const config = readConfig();
+  const client = new B2({
+    applicationKeyId: config.keyId,
+    applicationKey: config.applicationKey,
   });
+  const { data } = await client.authorize();
   return {
-    uploadUrl: response.data.uploadUrl as string,
-    uploadAuthToken: response.data.authorizationToken as string,
+    ...config,
+    client,
+    authorizationToken: data.authorizationToken,
+    accountId: data.accountId,
+    downloadUrl: data.downloadUrl,
+    s3ApiUrl: data.s3ApiUrl,
+    expiresAt: Date.now() + AUTH_TTL_MS,
   };
 }
 
-// Remove characters that cause trouble in B2 file names or URLs:
-// control characters and DEL. Everything else (spaces, unicode,
-// parentheses) is fine.
-export function sanitizeFileName(name: string): string {
-  const base = name.split("/").pop()?.split("\\").pop() ?? name;
-  const cleaned = base.replace(/[\x00-\x1f\x7f]/g, "").trim();
-  const fallback = cleaned || "file";
-  // B2 caps names at 1024 bytes; keep it well under that.
-  return fallback.slice(0, 200);
+// One shared, possibly still in-flight, authorization.
+let current: { promise: Promise<B2Session>; startedAt: number } | null = null;
+
+function getSession() {
+  if (!current || Date.now() - current.startedAt >= AUTH_TTL_MS) {
+    const entry = { promise: authorize(), startedAt: Date.now() };
+    entry.promise.catch(() => {
+      if (current === entry) current = null;
+    });
+    current = entry;
+  }
+  return current;
 }
 
-// Upload file to B2
-export async function uploadFileToB2(
-  file: Buffer,
-  fileName: string,
-  contentType: string
-): Promise<{
-  fileId: string;
-  fileName: string;
-  url: string;
-  size: number;
-  originalName: string;
-}> {
+// Run `fn` with a valid session; re-authorize and retry once on 401.
+export async function withB2Auth<T>(fn: (session: B2Session) => Promise<T>): Promise<T> {
+  const used = getSession();
   try {
-    const safeName = sanitizeFileName(fileName);
-    const safeType = contentType || "application/octet-stream";
+    return await fn(await used.promise);
+  } catch (error) {
+    if (errorStatus(error) !== 401) throw error;
+    // Only discard the session that failed, not a newer one another call made.
+    if (current === used) current = null;
+    return fn(await getSession().promise);
+  }
+}
 
-    // Generate unique filename to avoid conflicts in B2 storage
-    const timestamp = Date.now();
-    const uniqueFileName = `${timestamp}-${safeName}`;
+// ---------------------------------------------------------------- SigV4
 
-    // Upload file with a fresh URL; retry once with a fresh auth + URL
-    // if the first attempt fails (stale credentials are the most common
-    // cause of intermittent "failed to upload" errors).
-    let lastError: unknown = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const { uploadUrl: url, uploadAuthToken: token } =
-          await getFreshUploadUrl();
+// RFC 3986 encoding, as required by S3 signatures.
+const rfc3986 = (value: string) =>
+  encodeURIComponent(value).replace(/[!'()*]/g, (c) =>
+    `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
 
-        if (!url || !token) {
-          throw new Error("Failed to get upload authorization");
-        }
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const hmac = (key: string | Buffer, value: string) =>
+  createHmac('sha256', key).update(value).digest();
 
-        const response = await b2.uploadFile({
-          uploadUrl: url,
-          uploadAuthToken: token,
-          fileName: uniqueFileName,
-          data: file,
-          contentLength: file.length,
-          mime: safeType,
-          info: {
-            "Original-Name": encodeURIComponent(safeName),
-          },
+export function presignS3Url(options: {
+  method: 'GET' | 'PUT';
+  origin: string;
+  path: string; // unencoded, starting with "/"
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  expiresSeconds: number;
+  headers?: Record<string, string>; // signed in addition to host
+  date?: Date;
+}): string {
+  const url = new URL(options.origin);
+  const amzDate = (options.date ?? new Date()).toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const day = amzDate.slice(0, 8);
+  const scope = `${day}/${options.region}/s3/aws4_request`;
+
+  const headers: Record<string, string> = { host: url.host };
+  for (const [key, value] of Object.entries(options.headers ?? {})) {
+    headers[key.toLowerCase()] = value.trim().replace(/\s+/g, ' ');
+  }
+  const signedNames = Object.keys(headers).sort();
+  const signedHeaders = signedNames.join(';');
+
+  const query: Record<string, string> = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${options.accessKeyId}/${scope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(options.expiresSeconds),
+    'X-Amz-SignedHeaders': signedHeaders,
+  };
+  const canonicalQuery = Object.keys(query)
+    .sort()
+    .map((key) => `${rfc3986(key)}=${rfc3986(query[key])}`)
+    .join('&');
+  const canonicalPath = options.path.split('/').map(rfc3986).join('/');
+
+  const canonicalRequest = [
+    options.method,
+    canonicalPath,
+    canonicalQuery,
+    signedNames.map((name) => `${name}:${headers[name]}\n`).join(''),
+    signedHeaders,
+    'UNSIGNED-PAYLOAD',
+  ].join('\n');
+
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\n');
+  const signingKey = ['s3', 'aws4_request'].reduce(
+    (key, part) => hmac(key, part),
+    hmac(hmac(`AWS4${options.secretAccessKey}`, day), options.region)
+  );
+  const signature = hmac(signingKey, stringToSign).toString('hex');
+
+  return `${url.origin}${canonicalPath}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+// A presigned PUT that can write exactly one key.
+export async function createPresignedUpload(storageName: string, contentType: string) {
+  let session: B2Session;
+  try {
+    session = await withB2Auth(async (s) => s);
+  } catch (error) {
+    if (error instanceof StorageError && error.code === 'STORAGE_NOT_CONFIGURED') {
+      throw new StorageError(error.message, 503, 'DIRECT_UPLOAD_UNAVAILABLE');
+    }
+    throw error;
+  }
+
+  const region = session.s3ApiUrl
+    ? /^s3\.([a-z0-9-]+)\./.exec(new URL(session.s3ApiUrl).host)?.[1]
+    : undefined;
+  // The account's master key cannot be used with the S3-compatible API.
+  if (!session.s3ApiUrl || !region || session.keyId === session.accountId) {
+    throw new StorageError(
+      'Direct upload needs an S3-compatible endpoint and a non-master application key.',
+      503,
+      'DIRECT_UPLOAD_UNAVAILABLE'
+    );
+  }
+
+  return presignS3Url({
+    method: 'PUT',
+    origin: session.s3ApiUrl,
+    path: `/${session.bucketName}/${storageName}`,
+    region,
+    accessKeyId: session.keyId,
+    secretAccessKey: session.applicationKey,
+    expiresSeconds: PRESIGN_EXPIRES_SECONDS,
+    headers: { 'content-type': contentType },
+  });
+}
+
+// ---------------------------------------------------------------- Files
+
+const isTransient = (error: unknown) => {
+  if (error instanceof StorageError && error.code) return false;
+  const status = errorStatus(error);
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+};
+
+// Server-side upload (used by the proxy route).
+export async function uploadFileToB2(data: Buffer, originalName: string, contentType: string) {
+  const name = sanitizeFileName(originalName);
+  const storageName = makeStorageName(name);
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await withB2Auth(async ({ client, bucketId }) => {
+        // B2 upload URLs are single-use after a failure: fetch one per attempt.
+        const target = await client.getUploadUrl({ bucketId });
+        return client.uploadFile({
+          uploadUrl: target.data.uploadUrl,
+          uploadAuthToken: target.data.authorizationToken,
+          fileName: storageName,
+          data,
+          contentLength: data.length,
+          mime: contentType,
+          // The library percent-encodes info values itself.
+          info: { 'Original-Name': name },
         });
-
-        // Get download URL
-        const downloadUrl = await getFileDownloadUrl(response.data.fileName);
-
-        return {
-          fileId: response.data.fileId,
-          fileName: response.data.fileName, // B2 storage name (with timestamp)
-          url: downloadUrl,
-          size: file.length,
-          originalName: safeName, // Original filename for display
-        };
-      } catch (attemptError) {
-        lastError = attemptError;
-        // Force a full re-authorization before retrying.
-        isAuthorized = false;
-      }
-    }
-
-    throw lastError instanceof Error
-      ? lastError
-      : new Error("Upload failed after retry");
-  } catch (error) {
-    console.error("B2 upload error:", error);
-
-    // Reset authorization on error
-    isAuthorized = false;
-    uploadUrl = null;
-    uploadAuthToken = null;
-
-    throw new Error(`Failed to upload file to B2: ${error}`);
-  }
-}
-
-// Get download URL for a file
-export async function getFileDownloadUrl(fileName: string): Promise<string> {
-  try {
-    // Use our internal streaming API route for serving files
-    // This handles the B2 authorization and streaming internally
-    const downloadUrl = `/api/stream/${encodeURIComponent(fileName)}`;
-    
-    return downloadUrl;
-  } catch (error) {
-    console.error('Error getting download URL:', error);
-    throw new Error(`Failed to get download URL: ${error}`);
-  }
-}
-
-// Delete file from B2
-export async function deleteFileFromB2(fileId: string, fileName: string): Promise<void> {
-  try {
-    await authorizeB2();
-    
-    await b2.deleteFileVersion({
-      fileId,
-      fileName,
-    });
-  } catch (error) {
-    console.error('B2 delete error:', error);
-    throw new Error(`Failed to delete file from B2: ${error}`);
-  }
-}
-
-// Delete file by filename only (finds file first, then deletes)
-export async function deleteFileByName(fileName: string): Promise<boolean> {
-  try {
-    await authorizeB2();
-    
-    // List files to find the one with matching name
-    const response = await b2.listFileNames({
-      bucketId: process.env.B2_BUCKET_ID!,
-      maxFileCount: 1,
-      startFileName: fileName,
-      delimiter: '',
-      prefix: fileName,
-    });
-    
-    const files = response.data.files;
-    if (files.length === 0) {
-      console.log(`File not found in B2: ${fileName}`);
-      return false;
-    }
-    
-    const file = files[0];
-    if (file.fileName === fileName) {
-      await b2.deleteFileVersion({
-        fileId: file.fileId,
-        fileName: file.fileName,
       });
-      console.log(`Deleted file from B2: ${fileName}`);
-      return true;
+      return {
+        fileId: response.data.fileId as string,
+        fileName: storageName,
+        originalName: name,
+        url: streamUrl(storageName),
+        size: data.length,
+      };
+    } catch (error) {
+      if (attempt >= 3 || !isTransient(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
     }
-    
-    return false;
-  } catch (error) {
-    console.error('B2 delete by name error:', error);
-    return false;
   }
 }
 
-// Delete multiple files by their URLs (extracts filename from URL)
-export async function deleteFilesByUrls(urls: string[]): Promise<{ deleted: number; failed: number }> {
+// Download by name. Returns B2's response so the caller can stream the body.
+export function fetchFromB2(storageName: string, init: RequestInit = {}): Promise<Response> {
+  return withB2Auth(async (session) => {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', session.authorizationToken);
+    headers.set('Accept-Encoding', 'identity');
+    const path = `${session.bucketName}/${encodeURIComponent(storageName)}`;
+    const response = await fetch(`${session.downloadUrl}/file/${path}`, {
+      ...init,
+      headers,
+      cache: 'no-store',
+    });
+    if (response.status === 401) {
+      await response.body?.cancel();
+      throw new StorageError('B2 rejected the authorization token.', 401);
+    }
+    return response;
+  });
+}
+
+// Delete every version of one file. Returns false if it does not exist.
+export function deleteFileByName(fileName: string): Promise<boolean> {
+  return withB2Auth(async ({ client, bucketId }) => {
+    // A retried direct upload can leave more than one version of a key.
+    const { data } = await client.listFileVersions({
+      bucketId,
+      startFileName: fileName,
+      maxFileCount: 20,
+    } as Parameters<B2['listFileVersions']>[0]);
+    const versions = (data.files as Array<{ fileName: string; fileId: string }>).filter(
+      (file) => file.fileName === fileName
+    );
+    for (const version of versions) {
+      await client.deleteFileVersion({ fileId: version.fileId, fileName });
+    }
+    return versions.length > 0;
+  });
+}
+
+export async function deleteFilesByName(
+  fileNames: string[],
+  concurrency = 5
+): Promise<{ deleted: number; failed: number }> {
   let deleted = 0;
   let failed = 0;
-  
-  for (const url of urls) {
-    try {
-      // Extract filename from URL like /api/stream/filename
-      const fileName = decodeURIComponent(url.split('/api/stream/')[1] || '');
-      if (fileName) {
-        const success = await deleteFileByName(fileName);
-        if (success) {
-          deleted++;
-        } else {
-          failed++;
-        }
+  let next = 0;
+  const worker = async () => {
+    while (next < fileNames.length) {
+      const fileName = fileNames[next++];
+      try {
+        if (await deleteFileByName(fileName)) deleted++;
+        else failed++;
+      } catch (error) {
+        console.error(`B2 delete failed for ${fileName}:`, error);
+        failed++;
       }
-    } catch (error) {
-      console.error(`Failed to delete file from URL ${url}:`, error);
-      failed++;
     }
-  }
-  
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, fileNames.length) }, worker));
   return { deleted, failed };
 }
-
-// List files in bucket (optional utility)
-export async function listFiles(maxFileCount = 100) {
-  try {
-    await authorizeB2();
-    
-    const response = await b2.listFileNames({
-      bucketId: process.env.B2_BUCKET_ID!,
-      maxFileCount,
-      startFileName: '',
-      delimiter: '',
-      prefix: '',
-    });
-    
-    return response.data.files;
-  } catch (error) {
-    console.error('B2 list files error:', error);
-    throw new Error(`Failed to list files: ${error}`);
-  }
-}
-
-export default b2;

@@ -1,185 +1,116 @@
 import { NextRequest, NextResponse } from 'next/server';
-import B2 from 'backblaze-b2';
+import { StorageError, fetchFromB2 } from '@/lib/backblaze';
+import { getDisplayName, mimeFromName } from '@/lib/storage-names';
 
-// Helper function to extract original filename from timestamped filename
-// e.g., "1764138402956-kubernet.docx" -> "kubernet.docx"
-function getOriginalFilename(filename: string): string {
-  // Check if filename starts with a timestamp pattern (13+ digits followed by dash)
-  const timestampPattern = /^\d{13,}-(.+)$/;
-  const match = filename.match(timestampPattern);
-  if (match) {
-    return match[1]; // Return the part after the timestamp
-  }
-  return filename; // Return as-is if no timestamp prefix
-}
+const fail = (status: number, error: string) =>
+  NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ filename: string }> }
-) {
-  // Extract and decode filename first
-  const { filename: rawFilename } = await params;
-  const filename = decodeURIComponent(rawFilename);
-  
+// Decode the raw path segment ourselves, exactly once, so names containing "%"
+// do not depend on how the framework decodes route params.
+function readStorageName(request: NextRequest): string | null {
+  const segment = request.nextUrl.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
   try {
-    if (!filename) {
-      return NextResponse.json(
-        { error: 'Filename is required' },
-        { status: 400 }
-      );
-    }
-
-    // Get the original filename for display/download
-    const displayFilename = getOriginalFilename(filename);
-
-    // Create a fresh B2 instance for this request
-    const b2 = new B2({
-      applicationKeyId: process.env.B2_APPLICATION_KEY_ID!,
-      applicationKey: process.env.B2_APPLICATION_KEY!,
-    });
-
-    // Authorize B2
-    await b2.authorize();
-
-    // Try direct download first
-    try {
-      const downloadResponse = await b2.downloadFileByName({
-        bucketName: process.env.B2_BUCKET_NAME!,
-        fileName: filename,
-        responseType: 'arraybuffer',
-      });
-
-      // Determine content type from file extension if not provided
-      let contentType = 'application/octet-stream';
-      const ext = displayFilename.toLowerCase().split('.').pop();
-      
-      switch (ext) {
-        case 'jpg':
-        case 'jpeg':
-          contentType = 'image/jpeg';
-          break;
-        case 'png':
-          contentType = 'image/png';
-          break;
-        case 'gif':
-          contentType = 'image/gif';
-          break;
-        case 'webp':
-          contentType = 'image/webp';
-          break;
-        case 'mp4':
-        case 'm4v':
-          contentType = 'video/mp4';
-          break;
-        case 'webm':
-          contentType = 'video/webm';
-          break;
-        case 'mov':
-          contentType = 'video/quicktime';
-          break;
-        case 'avi':
-          contentType = 'video/x-msvideo';
-          break;
-        case 'mkv':
-          contentType = 'video/x-matroska';
-          break;
-        case 'ogv':
-          contentType = 'video/ogg';
-          break;
-        case 'mp3':
-          contentType = 'audio/mpeg';
-          break;
-        case 'wav':
-          contentType = 'audio/wav';
-          break;
-        case 'ogg':
-        case 'oga':
-          contentType = 'audio/ogg';
-          break;
-        case 'm4a':
-          contentType = 'audio/mp4';
-          break;
-        case 'opus':
-          contentType = 'audio/opus';
-          break;
-        case 'flac':
-          contentType = 'audio/flac';
-          break;
-        case 'pdf':
-          contentType = 'application/pdf';
-          break;
-        case 'txt':
-          contentType = 'text/plain';
-          break;
-        case 'md':
-          contentType = 'text/markdown';
-          break;
-        case 'json':
-          contentType = 'application/json';
-          break;
-        case 'xml':
-          contentType = 'application/xml';
-          break;
-        case 'csv':
-          contentType = 'text/csv';
-          break;
-      }
-      
-      // Set appropriate headers
-      const headers = new Headers();
-      headers.set('Content-Type', contentType);
-      headers.set('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
-      
-      // Use original filename (without timestamp) for Content-Disposition
-      if (contentType.startsWith('image/') || 
-          contentType.startsWith('video/') || 
-          contentType.startsWith('audio/') ||
-          contentType === 'application/pdf' ||
-          contentType.startsWith('text/')) {
-        headers.set('Content-Disposition', `inline; filename="${displayFilename}"`);
-      } else {
-        headers.set('Content-Disposition', `attachment; filename="${displayFilename}"`);
-      }
-
-      return new NextResponse(downloadResponse.data, {
-        headers,
-      });
-
-    } catch (downloadError) {
-      console.log('Direct download failed, trying fallback URL:', downloadError);
-      
-      // Fallback to redirect to B2 direct URL
-      const bucketName = process.env.B2_BUCKET_NAME!;
-      const directUrl = `https://f004.backblazeb2.com/file/${bucketName}/${filename}`;
-      
-      return NextResponse.redirect(directUrl);
-    }
-
-  } catch (error) {
-    console.error('Stream download error:', error);
-    
-    // Final fallback - try direct URL without auth
-    try {
-      const bucketName = process.env.B2_BUCKET_NAME!;
-      const directUrl = `https://f004.backblazeb2.com/file/${bucketName}/${filename}`;
-      
-      // Test if the URL is accessible
-      const response = await fetch(directUrl, { method: 'HEAD' });
-      if (response.ok) {
-        return NextResponse.redirect(directUrl);
-      }
-    } catch (fallbackError) {
-      console.error('Fallback also failed:', fallbackError);
-    }
-    
-    return NextResponse.json(
-      { 
-        error: 'File not accessible',
-        details: error instanceof Error ? error.message : 'Unknown error',
-        filename: filename,
-        suggestion: 'Check if your B2 bucket is public or has correct permissions'
-      },
-      { status: 404 }
-    );
+    const name = decodeURIComponent(segment);
+    // encodeURIComponent throws on lone surrogates.
+    encodeURIComponent(name);
+    return !name || name === '.' || name === '..' || /[\\/]/.test(name) ? null : name;
+  } catch {
+    return null;
   }
 }
+
+// RFC 6266 / 5987: an ASCII fallback plus the exact UTF-8 name.
+function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) =>
+    `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
+function describeContent(name: string, upstreamType: string | null) {
+  let type = mimeFromName(name) ?? upstreamType?.split(';')[0].trim().toLowerCase() ?? '';
+  if (!type) type = 'application/octet-stream';
+
+  // Never let an uploaded page run on our origin.
+  if (type === 'text/html' || type === 'application/xhtml+xml') {
+    return { type: 'application/octet-stream', inline: false };
+  }
+  if (type === 'application/xml' || type === 'text/xml') type = 'text/plain';
+
+  const inline =
+    /^(image|video|audio|text)\//.test(type) ||
+    type === 'application/pdf' ||
+    type === 'application/json';
+  return { type, inline };
+}
+
+async function serve(request: NextRequest) {
+  const storageName = readStorageName(request);
+  if (!storageName) return fail(404, 'File not found');
+
+  const forwarded = new Headers();
+  const range = request.headers.get('range');
+  if (range) forwarded.set('Range', range);
+
+  let upstream: Response;
+  try {
+    upstream = await fetchFromB2(storageName, {
+      method: request.method,
+      headers: forwarded,
+      signal: request.signal,
+    });
+  } catch (error) {
+    console.error('Stream error:', error);
+    const notConfigured = error instanceof StorageError && error.code === 'STORAGE_NOT_CONFIGURED';
+    return fail(notConfigured ? 503 : 502, 'File storage is unavailable');
+  }
+
+  const { status } = upstream;
+  if (![200, 206, 304, 416].includes(status)) {
+    await upstream.body?.cancel();
+    if (status === 404 || status === 400) return fail(404, 'File not found');
+    return fail(status === 429 || status === 503 ? 503 : 502, 'File storage is unavailable');
+  }
+
+  const headers = new Headers({
+    'Accept-Ranges': 'bytes',
+    'X-Content-Type-Options': 'nosniff',
+    // Storage names are unique, so a file never changes.
+    'Cache-Control': status === 416 ? 'no-store' : 'public, max-age=31536000, immutable',
+  });
+  const fileId = upstream.headers.get('x-bz-file-id');
+  const etag = upstream.headers.get('etag') ?? (fileId ? `"${fileId}"` : null);
+  if (etag) headers.set('ETag', etag);
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) headers.set('Content-Range', contentRange);
+
+  const ifNoneMatch = request.headers.get('if-none-match');
+  const unchanged =
+    !!etag && !!ifNoneMatch && ifNoneMatch.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag);
+  if (status === 304 || unchanged) {
+    await upstream.body?.cancel();
+    return new Response(null, { status: 304, headers });
+  }
+  if (status === 416) {
+    await upstream.body?.cancel();
+    return new Response(null, { status, headers });
+  }
+
+  const displayName = getDisplayName(storageName);
+  const { type, inline } = describeContent(displayName, upstream.headers.get('content-type'));
+  const download = request.nextUrl.searchParams.get('download') === '1';
+  headers.set('Content-Type', type);
+  headers.set(
+    'Content-Disposition',
+    contentDisposition(download || !inline ? 'attachment' : 'inline', displayName)
+  );
+  if (type === 'image/svg+xml') headers.set('Content-Security-Policy', 'sandbox');
+  const length = upstream.headers.get('content-length');
+  if (length) headers.set('Content-Length', length);
+
+  return new Response(upstream.body, { status, headers });
+}
+
+export const GET = serve;
+export const HEAD = serve;

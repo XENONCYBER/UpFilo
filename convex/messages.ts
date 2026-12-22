@@ -1,5 +1,64 @@
-import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { mutation, query, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { scanChannelMessages } from "./scan";
+
+const SEARCH_DEPTH_PER_CHANNEL = 2000;
+
+// A positive integer no larger than `max`.
+function clampLimit(limit: number | undefined, fallback: number, max: number) {
+    if (limit === undefined || !Number.isFinite(limit) || limit < 1) return fallback;
+    return Math.min(max, Math.floor(limit));
+}
+
+type Category = "images" | "videos" | "audio" | "documents";
+
+function categoryOf(type: unknown): Category {
+    const mime = typeof type === "string" ? type : "";
+    if (mime.startsWith("image/")) return "images";
+    if (mime.startsWith("video/")) return "videos";
+    if (mime.startsWith("audio/")) return "audio";
+    return "documents";
+}
+
+// The attachments of a message as media entries with unique ids.
+function mediaOf(message: Doc<"messages">) {
+    const attachments = message.richContent?.attachments;
+    if (!Array.isArray(attachments)) return [];
+    return attachments.flatMap((attachment: any, index: number) =>
+        attachment
+            ? [{
+                id: `${message._id}_${index}_${attachment.name}`,
+                name: String(attachment.name ?? "file"),
+                url: attachment.url,
+                type: String(attachment.type ?? ""),
+                size: attachment.size,
+                category: categoryOf(attachment.type),
+                messageId: message._id,
+                channelId: message.channelId,
+                uploadedBy: message.userName,
+                uploadedAt: message.createdAt,
+            }]
+            : []);
+}
+
+function workspaceChannels(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
+    return ctx.db
+        .query("channels")
+        .withIndex("by_workspace_id", (q) => q.eq("workspaceId", workspaceId))
+        .collect();
+}
+
+const hasAttachments = (richContent: any) =>
+    Array.isArray(richContent?.attachments) && richContent.attachments.length > 0;
+
+const mediaType = v.optional(v.union(
+    v.literal("all"),
+    v.literal("images"),
+    v.literal("videos"),
+    v.literal("audio"),
+    v.literal("documents")
+));
 
 // Get messages for a channel (latest `limit`, or older than `before`)
 export const getMessages = query({
@@ -19,7 +78,7 @@ export const getMessages = query({
             q = q.filter((q) => q.lt(q.field("createdAt"), before));
         }
 
-        const messages = await q.take(args.limit || 50);
+        const messages = await q.take(clampLimit(args.limit, 50, 2000));
 
         return messages.reverse(); // Return in chronological order
     },
@@ -42,11 +101,15 @@ export const getReplyCounts = query({
     },
     handler: async (ctx, args) => {
         const counts: Record<string, number> = {};
-        for (const replyId of args.replyIds) {
+        // Newest ids matter most; stay inside the per-query read limits.
+        let budget = 10_000;
+        for (const replyId of Array.from(new Set(args.replyIds)).slice(-1000)) {
+            if (budget <= 0) break;
             const replies = await ctx.db
                 .query("messages")
                 .withIndex("by_reply_to", (q) => q.eq("replyToId", replyId))
-                .collect();
+                .take(Math.min(200, budget));
+            budget -= replies.length;
             counts[replyId] = replies.length;
         }
         return counts;
@@ -124,89 +187,23 @@ export const unpinMessage = mutation({
 export const getWorkspaceMedia = query({
     args: {
         workspaceId: v.id("workspaces"),
-        mediaType: v.optional(v.union(
-            v.literal("all"),
-            v.literal("images"), 
-            v.literal("videos"),
-            v.literal("audio"),
-            v.literal("documents")
-        )),
+        mediaType,
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        // First get all channels for this workspace
-        const channels = await ctx.db
-            .query("channels")
-            .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
-            .collect();
+        const limit = clampLimit(args.limit, Infinity, 5000);
+        const media: Array<ReturnType<typeof mediaOf>[number] & { messageContent: string }> = [];
+        const channels = await workspaceChannels(ctx, args.workspaceId);
 
-        const channelIds = channels.map(channel => channel._id);
-
-        // Get all messages from these channels that have attachments
-        const messagesWithMedia: any[] = [];
-        
-        for (const channelId of channelIds) {
-            const messages = await ctx.db
-                .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .order("desc")
-                .collect();
-
-            // Filter messages that have richContent with attachments
-            const mediaMessages = messages.filter(message => 
-                message.richContent && 
-                message.richContent.attachments && 
-                message.richContent.attachments.length > 0
-            );
-
-            messagesWithMedia.push(...mediaMessages);
-        }
-
-        // Sort by creation time (newest first)
-        messagesWithMedia.sort((a, b) => b.createdAt - a.createdAt);
-
-        // Extract and flatten all media files
-        const allMedia: any[] = [];
-        
-        messagesWithMedia.forEach(message => {
-            if (message.richContent && message.richContent.attachments) {
-                message.richContent.attachments.forEach((attachment: any) => {
-                    // Determine media category
-                    let category = "documents";
-                    if (attachment.type.startsWith("image/")) {
-                        category = "images";
-                    } else if (attachment.type.startsWith("video/")) {
-                        category = "videos";
-                    } else if (attachment.type.startsWith("audio/")) {
-                        category = "audio";
-                    }
-
-                    // Filter by media type if specified
-                    if (args.mediaType && args.mediaType !== "all" && category !== args.mediaType) {
-                        return;
-                    }
-
-                    allMedia.push({
-                        id: `${message._id}_${attachment.name}`,
-                        name: attachment.name,
-                        url: attachment.url,
-                        type: attachment.type,
-                        size: attachment.size,
-                        category: category,
-                        messageId: message._id,
-                        channelId: message.channelId,
-                        uploadedBy: message.userName,
-                        uploadedAt: message.createdAt,
-                        messageContent: message.content,
-                    });
-                });
-            }
+        await scanChannelMessages(ctx, channels, { maxMatches: limit }, (message) => {
+            const found = mediaOf(message).filter((item) =>
+                !args.mediaType || args.mediaType === "all" || item.category === args.mediaType);
+            for (const item of found) media.push({ ...item, messageContent: message.content });
+            return found.length;
         });
 
-        // Apply limit if specified
-        const limitedMedia = args.limit ? allMedia.slice(0, args.limit) : allMedia;
-
-        return limitedMedia;
+        media.sort((a, b) => b.uploadedAt - a.uploadedAt);
+        return Number.isFinite(limit) ? media.slice(0, limit) : media;
     },
 });
 
@@ -216,74 +213,17 @@ export const getWorkspaceMediaStats = query({
         workspaceId: v.id("workspaces"),
     },
     handler: async (ctx, args) => {
-        // First get all channels for this workspace
-        const channels = await ctx.db
-            .query("channels")
-            .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
-            .collect();
+        const stats = { total: 0, images: 0, videos: 0, audio: 0, documents: 0, totalSize: 0 };
+        const channels = await workspaceChannels(ctx, args.workspaceId);
 
-        const channelIds = channels.map(channel => channel._id);
-
-        // Get all messages from these channels that have attachments
-        const messagesWithMedia: any[] = [];
-        
-        for (const channelId of channelIds) {
-            const messages = await ctx.db
-                .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .collect();
-
-            // Filter messages that have richContent with attachments
-            const mediaMessages = messages.filter(message => 
-                message.richContent && 
-                message.richContent.attachments && 
-                message.richContent.attachments.length > 0
-            );
-
-            messagesWithMedia.push(...mediaMessages);
-        }
-
-        // Extract and flatten all media files
-        const allMedia: any[] = [];
-        
-        messagesWithMedia.forEach(message => {
-            if (message.richContent && message.richContent.attachments) {
-                message.richContent.attachments.forEach((attachment: any) => {
-                    // Determine media category
-                    let category = "documents";
-                    if (attachment.type.startsWith("image/")) {
-                        category = "images";
-                    } else if (attachment.type.startsWith("video/")) {
-                        category = "videos";
-                    } else if (attachment.type.startsWith("audio/")) {
-                        category = "audio";
-                    }
-
-                    allMedia.push({
-                        id: `${message._id}_${attachment.name}`,
-                        name: attachment.name,
-                        url: attachment.url,
-                        type: attachment.type,
-                        size: attachment.size,
-                        category: category,
-                        messageId: message._id,
-                        channelId: message.channelId,
-                        uploadedBy: message.userName,
-                        uploadedAt: message.createdAt,
-                    });
-                });
+        await scanChannelMessages(ctx, channels, {}, (message) => {
+            for (const item of mediaOf(message)) {
+                stats.total++;
+                stats[item.category]++;
+                stats.totalSize += item.size || 0;
             }
+            return 0;
         });
-
-        // Calculate statistics
-        const stats = {
-            total: allMedia.length,
-            images: allMedia.filter((item: any) => item.category === "images").length,
-            videos: allMedia.filter((item: any) => item.category === "videos").length,
-            audio: allMedia.filter((item: any) => item.category === "audio").length,
-            documents: allMedia.filter((item: any) => item.category === "documents").length,
-            totalSize: allMedia.reduce((sum: number, item: any) => sum + (item.size || 0), 0),
-        };
 
         return stats;
     },
@@ -302,6 +242,14 @@ export const sendMessage = mutation({
         replyToUserName: v.optional(v.string()),
     },
     handler: async (ctx, args) => {
+        if (!(await ctx.db.get(args.channelId))) {
+            throw new ConvexError("This channel no longer exists");
+        }
+        if (!args.content.trim() && !hasAttachments(args.richContent)) {
+            throw new ConvexError("Message cannot be empty");
+        }
+        const parentGone = args.replyToId && !(await ctx.db.get(args.replyToId));
+
         const messageId = await ctx.db.insert("messages", {
             channelId: args.channelId,
             content: args.content,
@@ -314,6 +262,7 @@ export const sendMessage = mutation({
             replyToId: args.replyToId,
             replyToContent: args.replyToContent,
             replyToUserName: args.replyToUserName,
+            ...(parentGone && { replyToDeleted: true }),
         });
 
         return messageId;
@@ -339,9 +288,14 @@ export const editMessage = mutation({
             throw new Error("Unauthorized to edit this message");
         }
 
+        const richContent = args.richContent ?? message.richContent;
+        if (!args.content.trim() && !hasAttachments(richContent)) {
+            throw new ConvexError("Message cannot be empty");
+        }
+
         await ctx.db.patch(args.messageId, {
             content: args.content,
-            richContent: args.richContent,
+            richContent,
             updatedAt: Date.now(),
             isEdited: true,
         });
@@ -398,25 +352,30 @@ export const searchMessages = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        if (!args.searchQuery.trim()) {
-            return [];
-        }
+        const needle = args.searchQuery.trim().toLowerCase();
+        const channel = needle ? await ctx.db.get(args.channelId) : null;
+        if (!channel) return [];
 
-        const messages = await ctx.db
-            .query("messages")
-            .withIndex("by_channel_id", (q) => q.eq("channelId", args.channelId))
-            .order("desc")
-            .take(args.limit || 100);
-
-        // Filter messages that contain the search query (case-insensitive)
-        const filteredMessages = messages.filter(message => 
-            message.content.toLowerCase().includes(args.searchQuery.toLowerCase()) ||
-            message.userName.toLowerCase().includes(args.searchQuery.toLowerCase())
+        const limit = clampLimit(args.limit, 100, 500);
+        const matches: Doc<"messages">[] = [];
+        await scanChannelMessages(
+            ctx,
+            [channel],
+            { perChannel: SEARCH_DEPTH_PER_CHANNEL, maxMatches: limit },
+            (message) => {
+                if (!matchesText(message, needle)) return 0;
+                matches.push(message);
+                return 1;
+            },
         );
 
-        return filteredMessages.reverse(); // Return in chronological order
+        return matches.reverse(); // Return in chronological order
     },
 });
+
+const matchesText = (message: Doc<"messages">, needle: string) =>
+    message.content.toLowerCase().includes(needle) ||
+    message.userName.toLowerCase().includes(needle);
 
 // Search messages across all channels in a workspace
 export const searchWorkspaceMessages = query({
@@ -426,47 +385,25 @@ export const searchWorkspaceMessages = query({
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        if (!args.searchQuery.trim()) {
-            return [];
-        }
+        const needle = args.searchQuery.trim().toLowerCase();
+        if (!needle) return [];
 
-        // Get all channels in the workspace
-        const channels = await ctx.db
-            .query("channels")
-            .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
-            .collect();
-
-        const channelIds = channels.map(channel => channel._id);
-        const allMessages: any[] = [];
-
-        // Search messages in all channels
-        for (const channelId of channelIds) {
-            const messages = await ctx.db
-                .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .order("desc")
-                .take(50); // Limit per channel to avoid performance issues
-
-            // Filter messages that contain the search query
-            const filteredMessages = messages.filter(message => 
-                message.content.toLowerCase().includes(args.searchQuery.toLowerCase()) ||
-                message.userName.toLowerCase().includes(args.searchQuery.toLowerCase())
-            );
-
-            // Add channel information to messages
-            const channel = channels.find(c => c._id === channelId);
-            const messagesWithChannel = filteredMessages.map(message => ({
-                ...message,
-                channelName: channel?.name || "Unknown",
-                channelType: channel?.type || "text",
-            }));
-
-            allMessages.push(...messagesWithChannel);
-        }
+        const limit = clampLimit(args.limit, 50, 500);
+        const matches: Array<Doc<"messages"> & { channelName: string; channelType: string }> = [];
+        const channels = await workspaceChannels(ctx, args.workspaceId);
+        await scanChannelMessages(
+            ctx,
+            channels,
+            { perChannel: SEARCH_DEPTH_PER_CHANNEL, maxMatches: limit },
+            (message, channel) => {
+                if (!matchesText(message, needle)) return 0;
+                matches.push({ ...message, channelName: channel.name, channelType: channel.type });
+                return 1;
+            },
+        );
 
         // Sort by creation time (newest first) and apply limit
-        allMessages.sort((a, b) => b.createdAt - a.createdAt);
-        return allMessages.slice(0, args.limit || 50);
+        return matches.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
     },
 });
 
@@ -475,87 +412,66 @@ export const searchWorkspaceFiles = query({
     args: {
         workspaceId: v.id("workspaces"),
         searchQuery: v.string(),
-        fileType: v.optional(v.union(
-            v.literal("all"),
-            v.literal("images"), 
-            v.literal("videos"),
-            v.literal("audio"),
-            v.literal("documents")
-        )),
+        fileType: mediaType,
         limit: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        if (!args.searchQuery.trim()) {
-            return [];
-        }
+        const needle = args.searchQuery.trim().toLowerCase();
+        if (!needle) return [];
 
-        // Get all channels for this workspace
-        const channels = await ctx.db
-            .query("channels")
-            .withIndex("by_workspace_id", (q) => q.eq("workspaceId", args.workspaceId))
-            .collect();
-
-        const channelIds = channels.map(channel => channel._id);
-        const allFiles: any[] = [];
-
-        // Search through messages with attachments
-        for (const channelId of channelIds) {
-            const messages = await ctx.db
-                .query("messages")
-                .withIndex("by_channel_id", (q) => q.eq("channelId", channelId))
-                .order("desc")
-                .collect();
-
-            // Filter messages that have attachments
-            const messagesWithMedia = messages.filter(message => 
-                message.richContent && 
-                message.richContent.attachments && 
-                message.richContent.attachments.length > 0
-            );
-
-            // Extract files that match the search query
-            messagesWithMedia.forEach(message => {
-                if (message.richContent && message.richContent.attachments) {
-                    message.richContent.attachments.forEach((attachment: any) => {
-                        // Check if file name matches search query
-                        if (attachment.name.toLowerCase().includes(args.searchQuery.toLowerCase())) {
-                            // Determine file category
-                            let category = "documents";
-                            if (attachment.type.startsWith("image/")) {
-                                category = "images";
-                            } else if (attachment.type.startsWith("video/")) {
-                                category = "videos";
-                            } else if (attachment.type.startsWith("audio/")) {
-                                category = "audio";
-                            }
-
-                            // Filter by file type if specified
-                            if (args.fileType && args.fileType !== "all" && category !== args.fileType) {
-                                return;
-                            }
-
-                            const channel = channels.find(c => c._id === channelId);
-                            allFiles.push({
-                                id: `${message._id}_${attachment.name}`,
-                                name: attachment.name,
-                                url: attachment.url,
-                                type: attachment.type,
-                                size: attachment.size,
-                                category: category,
-                                messageId: message._id,
-                                channelId: message.channelId,
-                                channelName: channel?.name || "Unknown",
-                                uploadedBy: message.userName,
-                                uploadedAt: message.createdAt,
-                            });
-                        }
-                    });
-                }
-            });
-        }
+        const limit = clampLimit(args.limit, 50, 500);
+        const files: Array<ReturnType<typeof mediaOf>[number] & { channelName: string }> = [];
+        const channels = await workspaceChannels(ctx, args.workspaceId);
+        await scanChannelMessages(ctx, channels, { maxMatches: limit }, (message, channel) => {
+            const found = mediaOf(message).filter((item) =>
+                item.name.toLowerCase().includes(needle) &&
+                (!args.fileType || args.fileType === "all" || item.category === args.fileType));
+            for (const item of found) files.push({ ...item, channelName: channel.name });
+            return found.length;
+        });
 
         // Sort by upload time (newest first) and apply limit
-        allFiles.sort((a, b) => b.uploadedAt - a.uploadedAt);
-        return allFiles.slice(0, args.limit || 50);
+        return files.sort((a, b) => b.uploadedAt - a.uploadedAt).slice(0, limit);
+    },
+});
+
+// Messages from others that mention `userName` or reply to them, newest first
+export const getMentions = query({
+    args: {
+        workspaceId: v.id("workspaces"),
+        userName: v.string(),
+        limit: v.optional(v.number()),
+    },
+    handler: async (ctx, args) => {
+        const me = args.userName.trim().toLowerCase();
+        if (!me) return [];
+
+        // The text parser only captures one word, so also look for the full
+        // "@name" (names with spaces or punctuation).
+        const escaped = me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const atName = new RegExp(`(^|\\s)@${escaped}(?![\\p{L}\\p{N}_])`, "iu");
+
+        const limit = clampLimit(args.limit, 30, 100);
+        const results: Array<Doc<"messages"> & { channelName: string; reason: "mention" | "reply" }> = [];
+        const channels = await workspaceChannels(ctx, args.workspaceId);
+        await scanChannelMessages(
+            ctx,
+            channels,
+            { perChannel: 1000, maxMatches: limit },
+            (message, channel) => {
+                if (message.userName.toLowerCase() === me) return 0;
+                const mentions = message.richContent?.mentions;
+                const mentioned =
+                    (Array.isArray(mentions) &&
+                        mentions.some((m: unknown) => typeof m === "string" && m.toLowerCase() === me)) ||
+                    atName.test(message.content);
+                const replied = message.replyToUserName?.toLowerCase() === me;
+                if (!mentioned && !replied) return 0;
+                results.push({ ...message, channelName: channel.name, reason: mentioned ? "mention" : "reply" });
+                return 1;
+            },
+        );
+
+        return results.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
     },
 });
